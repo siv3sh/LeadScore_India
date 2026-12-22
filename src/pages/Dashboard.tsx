@@ -1412,7 +1412,10 @@ function UploadModal({
                 </div>
                 <div>
                   <p className="font-medium text-slate-600 mb-0.5">Accepted source values</p>
-                  <p>{SOURCES.join(', ')} — any other value is ignored when scoring</p>
+                  <p>
+                    {SOURCES.join(', ')} — names like Facebook, Instagram and Walk-in work too. Any
+                    other value is ignored when scoring
+                  </p>
                 </div>
                 <div>
                   <p className="font-medium text-slate-600 mb-0.5">Accepted status values</p>
@@ -1421,7 +1424,8 @@ function UploadModal({
                     <span className="font-medium">converted</span>,{' '}
                     <span className="font-medium">not converted</span>, and{' '}
                     <span className="font-medium">no response</span> (CSV values:{' '}
-                    {RESOLVED_STATUSES.join(', ')}). At least one converted lead is required. Open
+                    {RESOLVED_STATUSES.join(', ')}). With no converted leads, the list is ordered by
+                    source and lead age instead. Open
                     stages such as new, contacted, or unknown are scored but not used for training.
                   </p>
                 </div>
@@ -1474,9 +1478,11 @@ function UploadModal({
                   </div>
                   <h3 className="text-lg font-bold text-slate-900 mb-1">Scoring Complete!</h3>
                   <p className="text-sm text-slate-500 mb-4">
-                    {result.leadCount} leads scored · Model AUC: {result.metrics.auc.toFixed(3)}
+                    {result.leadCount} leads scored
+                    {result.metrics.trainSize > 0 && ` · Model AUC: ${result.metrics.auc.toFixed(3)}`}
                   </p>
-                  <div className="grid grid-cols-3 gap-3 max-w-sm mx-auto">
+                  {/* Without a trained model these figures would be meaningless. */}
+                  {result.metrics.trainSize > 0 && <div className="grid grid-cols-3 gap-3 max-w-sm mx-auto">
                     <div className="p-3 rounded-lg bg-slate-50">
                       <p className="text-xs text-slate-500">Accuracy</p>
                       <p className="font-bold text-slate-800">{(result.metrics.accuracy * 100).toFixed(0)}%</p>
@@ -1489,7 +1495,7 @@ function UploadModal({
                       <p className="text-xs text-slate-500">Recall (top 20%)</p>
                       <p className="font-bold text-slate-800">{(result.metrics.recall * 100).toFixed(0)}%</p>
                     </div>
-                  </div>
+                  </div>}
                   {result.warnings.length > 0 && (
                     <div className="mt-4 max-w-sm mx-auto text-left space-y-2">
                       {result.warnings.map((warning) => (
@@ -1556,10 +1562,9 @@ function StatusGuidance({
       )}
       {summary.wonCount === 0 && (
         <p className="text-amber-700">
-          Nothing is marked as converted, so there is no outcome to learn. Map a column that
-          includes converted leads, or set those rows to{' '}
-          <span className="font-medium">converted</span> / CSV value{' '}
-          <span className="font-medium">won</span> before uploading.
+          Nothing is marked as converted, so leads will be ordered by source and age. To rank from
+          your past results, map a column that includes{' '}
+          <span className="font-medium">converted</span> leads.
         </p>
       )}
       {summary.wonCount > 0 && !hasNegatives && (

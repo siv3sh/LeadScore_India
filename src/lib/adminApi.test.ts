@@ -27,6 +27,11 @@ function makeWorkspace(overrides: Partial<Workspace> = {}): Workspace {
     user_id: 'u1',
     name: 'Brand',
     created_at: '2026-09-01T00:00:00.000Z',
+    sheet_url: null,
+    sheet_mapping: null,
+    sheet_sync_enabled: false,
+    sheet_last_synced_at: null,
+    sheet_last_error: null,
     ...overrides,
   };
 }
@@ -176,8 +181,8 @@ describe('filterAdminUsers', () => {
 
   const emailsOf = (result: AdminUserRow[]) => result.map((r) => r.email).sort();
 
-  it('returns everything when nothing is filtered', () => {
-    expect(filterAdminUsers(rows, { search: '', plan: 'all' })).toHaveLength(3);
+  it('returns every customer, leaving admins out, when nothing is filtered', () => {
+    expect(filterAdminUsers(rows, { search: '', plan: 'all' })).toHaveLength(2);
   });
 
   it('matches part of an email regardless of case', () => {
@@ -191,7 +196,7 @@ describe('filterAdminUsers', () => {
 
   it('ignores surrounding whitespace in the search', () => {
     expect(filterAdminUsers(rows, { search: '   riya  ', plan: 'all' })).toHaveLength(1);
-    expect(filterAdminUsers(rows, { search: '   ', plan: 'all' })).toHaveLength(3);
+    expect(filterAdminUsers(rows, { search: '   ', plan: 'all' })).toHaveLength(2);
   });
 
   it('filters by plan', () => {
@@ -238,7 +243,7 @@ describe('buildAdminStats', () => {
     };
   }
 
-  it('counts accounts, admins, paid plans and manual grants', () => {
+  it('counts customer accounts, admins, paid plans and manual grants', () => {
     const stats = buildAdminStats(
       [
         makeRow({ userId: '1', isAdmin: true }),
@@ -248,7 +253,7 @@ describe('buildAdminStats', () => {
       NOW
     );
 
-    expect(stats.totalAccounts).toBe(3);
+    expect(stats.totalAccounts).toBe(2);
     expect(stats.admins).toBe(1);
     expect(stats.paidAccounts).toBe(2);
     expect(stats.manualGrants).toBe(1);

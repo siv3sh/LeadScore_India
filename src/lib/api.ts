@@ -2,6 +2,7 @@ import { supabase } from '@/lib/supabase';
 import type { Upload, Lead } from '@/types';
 import { scoreLeads, type TrainingMetrics } from '@/lib/ml';
 import {
+  countUnreadableDates,
   mapRowsToLeadsWithHeaders,
   parseCSV,
   validateLeadsForScoring,
@@ -33,12 +34,15 @@ export async function processCSVUpload(
     throw new Error('No leads found in the CSV file.');
   }
 
-  // Runs before the upload row is created so unusable files cost no quota.
-  const validation = validateLeadsForScoring(rawLeads);
-  if (validation.error) {
-    throw new Error(validation.error);
+  const warnings = [...validateLeadsForScoring(rawLeads).warnings];
+
+  const unreadableDates = countUnreadableDates(headers, rows, mapping);
+  if (unreadableDates > 0) {
+    warnings.push(
+      `${unreadableDates} of ${rows.length} leads have no readable date, so they are treated as ` +
+        'new today and may rank too high. Use a format like 15/08/2026, and check the Created At column.'
+    );
   }
-  const warnings = [...validation.warnings];
 
   const { scoredLeads, metrics, warnings: modelWarnings } = scoreLeads(rawLeads);
   warnings.push(...modelWarnings);
@@ -125,19 +129,29 @@ export async function fetchLeads(
   workspaceId: string,
   uploadId?: string
 ): Promise<Lead[]> {
-  let query = supabase
-    .from('leads')
-    .select('*')
-    .eq('workspace_id', workspaceId)
-    .order('score_0_100', { ascending: false });
+  // Supabase returns at most 1,000 rows per request by default, so larger
+  // uploads have to be read in pages or the rest silently goes missing.
+  const PAGE_SIZE = 1000;
+  const leads: Lead[] = [];
 
-  if (uploadId) {
-    query = query.eq('upload_id', uploadId);
+  for (;;) {
+    let query = supabase
+      .from('leads')
+      .select('*')
+      .eq('workspace_id', workspaceId)
+      .order('score_0_100', { ascending: false })
+      // Many leads share a score; without a tie-break, pages could overlap.
+      .order('id', { ascending: true });
+
+    if (uploadId) {
+      query = query.eq('upload_id', uploadId);
+    }
+
+    const { data, error } = await query.range(leads.length, leads.length + PAGE_SIZE - 1);
+    if (error) throw error;
+    leads.push(...(data as Lead[]));
+    if (data.length < PAGE_SIZE) return leads;
   }
-
-  const { data, error } = await query;
-  if (error) throw error;
-  return data as Lead[];
 }
 
 /** Updates outreach fields on a single lead (status / last contact / snooze). */
@@ -158,8 +172,7 @@ export async function deleteUpload(uploadId: string): Promise<void> {
   if (error) throw error;
 }
 
-/** Removes previous google-sheet-sync uploads so re-sync replaces rows instead of stacking quota. */
-export async function deleteSheetSyncUploads(workspaceId: string): Promise<void> {
+async function fetchSheetSyncUploadIds(workspaceId: string): Promise<string[]> {
   const { data, error } = await supabase
     .from('uploads')
     .select('id, file_name')
@@ -167,13 +180,40 @@ export async function deleteSheetSyncUploads(workspaceId: string): Promise<void>
 
   if (error) throw error;
 
-  const ids = (data ?? [])
-    .filter((u) => isSheetSyncUploadName(u.file_name))
-    .map((u) => u.id);
+  return (data ?? []).filter((u) => isSheetSyncUploadName(u.file_name)).map((u) => u.id);
+}
 
-  for (const id of ids) {
+/**
+ * Swaps the previous Sheet sync for new rows. Everything that can reject the new
+ * Sheet is checked before the old list is deleted, so a bad Sheet or a full plan
+ * leaves the current call list in place.
+ */
+export async function replaceSheetSyncUpload(
+  workspaceId: string,
+  csvText: string,
+  mapping: ColumnMapping,
+  planLimit: number
+): Promise<UploadResult> {
+  const { rows } = parseCSV(csvText);
+  if (rows.length === 0) {
+    throw new Error('The Sheet has a header row but no lead rows yet.');
+  }
+
+  const previousIds = await fetchSheetSyncUploadIds(workspaceId);
+  // The rows about to be replaced free up their share of the plan limit.
+  const usedByOthers = await getMonthlyLeadCount(workspaceId, previousIds);
+  if (usedByOthers + rows.length > planLimit) {
+    throw new Error(
+      `This Sheet has ${rows.length.toLocaleString('en-IN')} rows, which would exceed your plan limit (${planLimit.toLocaleString('en-IN')}/month). Your other uploads have used ${usedByOthers.toLocaleString('en-IN')} this month.`
+    );
+  }
+
+  for (const id of previousIds) {
     await deleteUpload(id);
   }
+
+  const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ');
+  return processCSVUpload(workspaceId, `${SHEET_SYNC_FILE_PREFIX} ${stamp}.csv`, csvText, mapping);
 }
 
 export async function fetchSheetCsvViaProxy(exportUrl: string): Promise<string> {
@@ -269,30 +309,9 @@ export async function syncWorkspaceGoogleSheet(
   mapping: ColumnMapping,
   planLimit: number
 ): Promise<UploadResult> {
-  const exportUrl = toGoogleSheetCsvExportUrl(sheetUrl);
-  const csvText = await fetchSheetCsvViaProxy(exportUrl);
-  const { rows } = parseCSV(csvText);
-  if (rows.length === 0) {
-    throw new Error('The Sheet has a header row but no lead rows yet.');
-  }
-
-  await deleteSheetSyncUploads(workspaceId);
-
-  const monthlyCount = await getMonthlyLeadCount(workspaceId);
-  if (monthlyCount + rows.length > planLimit) {
-    throw new Error(
-      `This Sheet has ${rows.length.toLocaleString('en-IN')} rows, which would exceed your plan limit (${planLimit.toLocaleString('en-IN')}/month). You've used ${monthlyCount.toLocaleString('en-IN')} this month.`
-    );
-  }
-
-  const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ');
   try {
-    const result = await processCSVUpload(
-      workspaceId,
-      `${SHEET_SYNC_FILE_PREFIX} ${stamp}.csv`,
-      csvText,
-      mapping
-    );
+    const csvText = await fetchSheetCsvViaProxy(toGoogleSheetCsvExportUrl(sheetUrl));
+    const result = await replaceSheetSyncUpload(workspaceId, csvText, mapping, planLimit);
     await markSheetSyncResult(workspaceId, { ok: true });
     return result;
   } catch (err) {
@@ -362,17 +381,26 @@ export function downloadCSV(csv: string, fileName: string) {
  * uploads.row_count instead of counting rows had the same problem: it counts
  * what a file claimed rather than what was stored.
  */
-export async function getMonthlyLeadCount(workspaceId: string): Promise<number> {
+export async function getMonthlyLeadCount(
+  workspaceId: string,
+  excludeUploadIds: string[] = []
+): Promise<number> {
   const now = new Date();
   const startOfMonthUTC = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
 
   // head + exact: the count comes back without transferring any rows, and
   // idx_leads_workspace_created makes it an index scan.
-  const { count, error } = await supabase
+  let query = supabase
     .from('leads')
     .select('*', { count: 'exact', head: true })
     .eq('workspace_id', workspaceId)
     .gte('created_at', startOfMonthUTC.toISOString());
+
+  if (excludeUploadIds.length > 0) {
+    query = query.not('upload_id', 'in', `(${excludeUploadIds.join(',')})`);
+  }
+
+  const { count, error } = await query;
 
   if (error) {
     throw new Error(`Could not check your monthly usage: ${error.message}`);

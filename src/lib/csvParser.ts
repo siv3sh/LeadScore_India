@@ -64,16 +64,88 @@ function parseCSVLine(line: string): string[] {
  * is a settled outcome the model should learn from.
  */
 export function normalizeStatus(value: string): string {
-  return value.toLowerCase().trim().replace(/[\s-]+/g, '_') || 'unknown';
+  const key = value.toLowerCase().trim().replace(/[\s-]+/g, '_');
+  return STATUS_ALIASES[key] ?? (key || 'unknown');
+}
+
+/** The words the upload screen tells people to use, mapped to stored values. */
+const STATUS_ALIASES: Record<string, string> = {
+  converted: 'won',
+  not_converted: 'lost',
+  no_answer: 'no_response',
+};
+
+/** Keys are lowercased with everything but letters and digits removed. */
+const SOURCE_ALIASES: Record<string, string> = {
+  facebook: 'fb',
+  facebookad: 'fb',
+  facebookads: 'fb',
+  fbads: 'fb',
+  instagram: 'ig',
+  instagramad: 'ig',
+  instagramads: 'ig',
+  insta: 'ig',
+  googleads: 'google',
+  googlesearch: 'google',
+  referral: 'referral',
+  referred: 'referral',
+  reference: 'referral',
+  friendreferral: 'referral',
+  walkin: 'walkin',
+};
+
+/** Unknown sources are kept as typed, so the upload can warn about them. */
+export function normalizeSource(value: string): string {
+  const cleaned = value.toLowerCase().trim();
+  return SOURCE_ALIASES[cleaned.replace(/[^a-z0-9]/g, '')] ?? (cleaned || 'other');
+}
+
+const NUMERIC_DATE =
+  /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})(?:[,\s]+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(am|pm)?)?$/i;
+
+/**
+ * Indian sheets write 05/08/2026 for 5 August, which JavaScript reads as 8 May.
+ * Dates are day-first unless the column itself proves otherwise: some value can
+ * only be month-first (08/25/2026) and none can only be day-first.
+ */
+function isMonthFirst(values: string[]): boolean {
+  let monthFirstSeen = false;
+  for (const value of values) {
+    const match = NUMERIC_DATE.exec(value.trim());
+    if (!match) continue;
+    if (Number(match[1]) > 12) return false;
+    if (Number(match[2]) > 12) monthFirstSeen = true;
+  }
+  return monthFirstSeen;
+}
+
+function parseNumericDate(match: RegExpExecArray, monthFirst: boolean): string | null {
+  const first = Number(match[1]);
+  const second = Number(match[2]);
+  const day = monthFirst ? second : first;
+  const month = monthFirst ? first : second;
+  const year = match[3].length === 2 ? 2000 + Number(match[3]) : Number(match[3]);
+
+  let hour = Number(match[4] ?? 0);
+  const meridiem = match[7]?.toLowerCase();
+  if (meridiem === 'pm' && hour < 12) hour += 12;
+  if (meridiem === 'am' && hour === 12) hour = 0;
+
+  const date = new Date(year, month - 1, day, hour, Number(match[5] ?? 0), Number(match[6] ?? 0));
+  // Date rolls 31/02 over into March; an impossible date is unreadable instead.
+  if (date.getMonth() !== month - 1 || date.getDate() !== day) return null;
+  return date.toISOString();
 }
 
 // created_at and last_contacted_at land in timestamptz columns, so anything
 // unparseable has to become null here rather than reaching Postgres.
-function normalizeTimestamp(value: string): string | null {
+function normalizeTimestamp(value: string, monthFirst = false): string | null {
   const trimmed = value.trim();
   if (!trimmed) return null;
   // Flag columns encoded as 0/1 would otherwise parse as years.
   if (/^\d{1,3}$/.test(trimmed)) return null;
+  const numeric = NUMERIC_DATE.exec(trimmed);
+  if (numeric) return parseNumericDate(numeric, monthFirst);
   const parsed = new Date(trimmed);
   if (isNaN(parsed.getTime())) return null;
   return parsed.toISOString();
@@ -117,8 +189,24 @@ export interface ColumnMapping {
 }
 
 export function guessColumnMapping(headers: string[]): ColumnMapping {
+  const keys = headers.map((h) => h.toLowerCase().trim().replace(/[^a-z0-9]+/g, '_'));
+
+  // Strictest match first, and candidates in priority order within each pass, so
+  // "order_value" beats "discount_amount" wherever the columns happen to sit.
   const findCol = (candidates: string[]): string | undefined => {
-    return headers.find((h) => candidates.some((c) => h.includes(c)));
+    const passes: ((key: string, candidate: string) => boolean)[] = [
+      (key, candidate) => key === candidate,
+      (key, candidate) => `_${key}_`.includes(`_${candidate}_`),
+      // "id" sits inside too many words (paid, valid) to match loosely.
+      (key, candidate) => candidate.length > 2 && key.includes(candidate),
+    ];
+    for (const matches of passes) {
+      for (const candidate of candidates) {
+        const index = keys.findIndex((key) => matches(key, candidate));
+        if (index >= 0) return headers[index];
+      }
+    }
+    return undefined;
   };
 
   return {
@@ -127,7 +215,7 @@ export function guessColumnMapping(headers: string[]): ColumnMapping {
     phone: findCol(['phone', 'mobile', 'number', 'contact']) ?? headers[1],
     city: findCol(['city', 'location', 'town', 'district']),
     source: findCol(['source', 'channel', 'origin']) ?? 'source',
-    created_at: findCol(['created', 'date', 'timestamp', 'lead_date']) ?? 'created_at',
+    created_at: findCol(['created_at', 'created', 'lead_date', 'enquiry_date', 'inquiry_date', 'date', 'timestamp']) ?? 'created_at',
     last_contacted_at: findCol(['last_contact', 'last_touch', 'contacted_at', 'contacted_on', 'contact_date']) ?? undefined,
     order_value: findCol(['order_value', 'value', 'amount', 'revenue', 'aov']) ?? 'order_value',
     num_orders: findCol(['num_orders', 'orders', 'order_count', 'purchases']) ?? 'num_orders',
@@ -158,6 +246,11 @@ export function mapRowsToLeadsWithHeaders(
     status: getIndex(mapping.status),
   };
 
+  const columnIsMonthFirst = (index: number): boolean =>
+    index >= 0 && isMonthFirst(rows.map((row) => row[index] ?? ''));
+  const createdMonthFirst = columnIsMonthFirst(idx.created_at);
+  const contactedMonthFirst = columnIsMonthFirst(idx.last_contacted_at);
+
   return rows.map((row, i) => {
     const getVal = (i: number): string => (i >= 0 && i < row.length ? row[i] : '');
     const parseNum = (s: string, def = 0): number => {
@@ -170,14 +263,28 @@ export function mapRowsToLeadsWithHeaders(
       name: getVal(idx.name) || 'Unknown',
       phone: getVal(idx.phone) || '',
       city: getVal(idx.city).trim(),
-      source: getVal(idx.source).toLowerCase().trim() || 'other',
-      created_at: normalizeTimestamp(getVal(idx.created_at)) ?? new Date().toISOString(),
-      last_contacted_at: normalizeTimestamp(getVal(idx.last_contacted_at)),
+      source: normalizeSource(getVal(idx.source)),
+      created_at:
+        normalizeTimestamp(getVal(idx.created_at), createdMonthFirst) ?? new Date().toISOString(),
+      last_contacted_at: normalizeTimestamp(getVal(idx.last_contacted_at), contactedMonthFirst),
       order_value: parseNum(getVal(idx.order_value)),
       num_orders: parseInt(getVal(idx.num_orders)) || 0,
       status: normalizeStatus(getVal(idx.status)),
     };
   });
+}
+
+/** Rows whose lead date is missing or unreadable, and so falls back to today. */
+export function countUnreadableDates(
+  headers: string[],
+  rows: string[][],
+  mapping: ColumnMapping
+): number {
+  const index = headers.indexOf(mapping.created_at);
+  if (index < 0) return rows.length;
+  const values = rows.map((row) => row[index] ?? '');
+  const monthFirst = isMonthFirst(values);
+  return values.filter((value) => normalizeTimestamp(value, monthFirst) === null).length;
 }
 
 export interface StatusBreakdown {
@@ -224,26 +331,23 @@ export function summarizeStatuses(
 }
 
 export interface LeadValidation {
-  error: string | null;
   warnings: string[];
 }
 
 /**
- * Catches mappings that produce a model with nothing to learn from. The label is
- * derived from converted status (`won` in CSV), so a file with no converted rows
- * trains on an all-zero target and scores every lead identically instead of failing.
+ * Explains anything in the file that weakens the ranking. A file with no
+ * converted rows is still accepted: scoreLeads falls back to its source-and-recency
+ * rule, which is what a business with only open or old enquiries needs.
  */
 export function validateLeadsForScoring(leads: RawLead[]): LeadValidation {
   const warnings: string[] = [];
 
   if (!leads.some((l) => l.status === 'won')) {
-    return {
-      error:
-        'No leads are marked as converted, so there is nothing for the model to learn from. ' +
-        'Map your outcome column using converted / not converted / no response ' +
-        '(CSV: won / lost / no_response), then upload again.',
-      warnings,
-    };
+    warnings.push(
+      'No leads are marked as converted, so the order below comes from lead source and age, ' +
+        'not from your past results. If your file does have an outcome column, check that it is ' +
+        'mapped to Status and uses converted / not converted / no response.'
+    );
   }
 
   const unrecognizedSources: string[] = [];
@@ -272,14 +376,17 @@ export function validateLeadsForScoring(leads: RawLead[]): LeadValidation {
     );
   }
 
-  if (!leads.some((l) => RESOLVED_STATUSES.includes(l.status) && l.status !== 'won')) {
+  if (
+    leads.some((l) => l.status === 'won') &&
+    !leads.some((l) => RESOLVED_STATUSES.includes(l.status) && l.status !== 'won')
+  ) {
     warnings.push(
       'Every lead with a settled outcome is marked converted, so the model has no examples of a lead ' +
         'that did not convert and cannot tell the two apart. Include not converted / no response leads too.'
     );
   }
 
-  return { error: null, warnings };
+  return { warnings };
 }
 
 /**

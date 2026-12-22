@@ -13,6 +13,10 @@ interface AuthContextValue {
   signUp: (email: string, password: string, workspaceName: string) => Promise<{ error: string | null }>;
   signIn: (email: string, password: string) => Promise<{ error: string | null }>;
   signOut: () => Promise<void>;
+  /** True after a password-reset link is opened, until a new password is saved. */
+  passwordRecovery: boolean;
+  requestPasswordReset: (email: string) => Promise<{ error: string | null }>;
+  updatePassword: (password: string) => Promise<{ error: string | null }>;
   refreshWorkspace: () => Promise<void>;
 }
 
@@ -25,6 +29,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [subscription, setSubscription] = useState<Subscription | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [passwordRecovery, setPasswordRecovery] = useState(false);
 
   async function loadWorkspaceData(userId: string) {
     // Independent reads, so one round trip instead of two. A missing or
@@ -62,6 +67,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
 
     const { data: authListener } = supabase.auth.onAuthStateChange((event, newSession) => {
+      if (event === 'PASSWORD_RECOVERY') setPasswordRecovery(true);
       (async () => {
         setSession(newSession);
         setUser(newSession?.user ?? null);
@@ -108,8 +114,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { error: null };
   }
 
+  async function requestPasswordReset(email: string) {
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: window.location.origin,
+    });
+    return { error: error?.message ?? null };
+  }
+
+  async function updatePassword(password: string) {
+    const { error } = await supabase.auth.updateUser({ password });
+    if (error) return { error: error.message };
+    setPasswordRecovery(false);
+    return { error: null };
+  }
+
   async function signOut() {
     await supabase.auth.signOut();
+    setPasswordRecovery(false);
     setSession(null);
     setUser(null);
     setWorkspace(null);
@@ -125,7 +146,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ session, user, workspace, subscription, profile, loading, signUp, signIn, signOut, refreshWorkspace }}
+      value={{
+        session,
+        user,
+        workspace,
+        subscription,
+        profile,
+        loading,
+        signUp,
+        signIn,
+        signOut,
+        passwordRecovery,
+        requestPasswordReset,
+        updatePassword,
+        refreshWorkspace,
+      }}
     >
       {children}
     </AuthContext.Provider>

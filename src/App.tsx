@@ -11,11 +11,12 @@ import {
   WhatsAppLeadListGuidePage,
 } from '@/pages/Guides';
 import LandingPage from '@/pages/LandingPage';
+import ResetPasswordPage from '@/pages/ResetPasswordPage';
 import { ContactPage, PrivacyPage, RefundsPage, TermsPage } from '@/pages/Legal';
 import { Loader2, TrendingUp } from 'lucide-react';
 
 function AppContent() {
-  const { user, profile, loading } = useAuth();
+  const { user, profile, loading, passwordRecovery } = useAuth();
 
   if (loading) {
     return (
@@ -29,6 +30,9 @@ function AppContent() {
       </div>
     );
   }
+
+  // A reset link signs the user in, so this has to come before the dashboard.
+  if (user && passwordRecovery) return <ResetPasswordPage />;
 
   return (
     <>

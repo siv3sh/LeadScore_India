@@ -28,8 +28,8 @@ describe('list filters', () => {
 
   it('round-trips filters per user', () => {
     const store = memoryStore();
-    saveListFilters('user-a', { priority: 'high', source: 'referral', status: 'new' }, store);
-    saveListFilters('user-b', { priority: 'low', source: 'all', status: 'won' }, store);
+    saveListFilters('user-a', { priority: 'high', source: 'referral', status: 'new', scoreFirst: true, date: 'all' }, store);
+    saveListFilters('user-b', { priority: 'low', source: 'all', status: 'won', scoreFirst: true, date: 'all' }, store);
     expect(loadListFilters('user-a', store)).toEqual({
       priority: 'high',
       source: 'referral',

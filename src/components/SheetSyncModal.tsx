@@ -3,11 +3,9 @@ import { ChevronDown, ExternalLink, Link2, Loader2, RefreshCw, X } from 'lucide-
 import MenuDropdown from '@/components/MenuDropdown';
 import {
   clearWorkspaceSheetConnection,
-  deleteSheetSyncUploads,
   fetchSheetCsvViaProxy,
-  getMonthlyLeadCount,
   markSheetSyncResult,
-  processCSVUpload,
+  replaceSheetSyncUpload,
   saveWorkspaceSheetConnection,
   syncWorkspaceGoogleSheet,
 } from '@/lib/api';
@@ -17,7 +15,7 @@ import {
   REQUIRED_COLUMNS,
   type ColumnMapping,
 } from '@/lib/csvParser';
-import { SHEET_SYNC_FILE_PREFIX, toGoogleSheetCsvExportUrl } from '@/lib/googleSheet';
+import { toGoogleSheetCsvExportUrl } from '@/lib/googleSheet';
 import type { Workspace } from '@/types';
 
 type Step = 'link' | 'mapping' | 'working';
@@ -80,21 +78,7 @@ export default function SheetSyncModal({
         sheet_sync_enabled: autoSync,
       });
 
-      await deleteSheetSyncUploads(workspace.id);
-      const monthlyCount = await getMonthlyLeadCount(workspace.id);
-      if (monthlyCount + rows.length > planLimit) {
-        throw new Error(
-          `This Sheet has ${rows.length.toLocaleString('en-IN')} rows, which would exceed your plan limit.`
-        );
-      }
-
-      const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ');
-      await processCSVUpload(
-        workspace.id,
-        `${SHEET_SYNC_FILE_PREFIX} ${stamp}.csv`,
-        csvText,
-        mapping
-      );
+      await replaceSheetSyncUpload(workspace.id, csvText, mapping, planLimit);
       await markSheetSyncResult(workspace.id, { ok: true });
       await onSynced();
       onClose();

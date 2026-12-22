@@ -3,11 +3,11 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Mail, Lock, Building2, Loader2 } from 'lucide-react';
 import BrandLogo from '@/components/BrandLogo';
 import { useAuth } from '@/lib/auth';
-import { COMPANY, LEGAL_LINKS } from '@/lib/company';
+import { LEGAL_LINKS } from '@/lib/company';
 import { PLANS } from '@/types';
 
 export default function AuthPage() {
-  const { signIn, signUp } = useAuth();
+  const { signIn, signUp, requestPasswordReset } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const [mode, setMode] = useState<'signin' | 'signup'>(
@@ -18,11 +18,27 @@ export default function AuthPage() {
   const [workspaceName, setWorkspaceName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
     setMode(location.pathname === '/signup' ? 'signup' : 'signin');
     setError(null);
+    setNotice(null);
   }, [location.pathname]);
+
+  async function handleForgotPassword() {
+    setError(null);
+    setNotice(null);
+    if (!email.trim()) {
+      setError('Enter your email above first, then tap "Forgot password?".');
+      return;
+    }
+    setLoading(true);
+    const { error } = await requestPasswordReset(email.trim());
+    setLoading(false);
+    if (error) setError(error);
+    else setNotice('If that email has an account, a password reset link is on its way.');
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -131,6 +147,25 @@ export default function AuthPage() {
                 />
               </div>
             </div>
+
+            {mode === 'signin' && (
+              <div className="text-right">
+                <button
+                  type="button"
+                  onClick={handleForgotPassword}
+                  disabled={loading}
+                  className="text-xs text-blue-700 font-medium hover:underline"
+                >
+                  Forgot password?
+                </button>
+              </div>
+            )}
+
+            {notice && (
+              <div className="text-sm text-green-700 bg-green-50 border border-green-200 rounded-lg px-4 py-2.5">
+                {notice}
+              </div>
+            )}
 
             {error && (
               <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-4 py-2.5">

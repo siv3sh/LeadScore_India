@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  countUnreadableDates,
   RESOLVED_STATUSES,
   SOURCES,
   generateSampleCSV,
@@ -160,44 +161,71 @@ describe('guessColumnMapping', () => {
 
 });
 
-/**
- * Characterisation tests: these lock in today's WRONG answers so a future fix
- * has a baseline to diff against. They are not statements of desired behaviour.
- *
- * The cause is in guessColumnMapping's matcher, which scans headers in file
- * order and takes the first header containing ANY candidate substring, rather
- * than scanning candidates in priority order. A decoy column therefore wins
- * whenever it happens to sit to the left of the real one.
- *
- * When this is fixed, every expectation below should flip to the value named in
- * its comment, and these tests will fail until they are updated. That failure is
- * the intended signal.
- */
-describe('guessColumnMapping known misfires (current behaviour, not desired)', () => {
-  it('picks a "lead origin" decoy over the real "lead source"', () => {
-    // Should be 'lead source'.
+describe('guessColumnMapping with decoy columns to the left', () => {
+  it('prefers "lead source" over "lead origin"', () => {
     expect(guessColumnMapping(['name', 'phone', 'lead origin', 'lead source']).source).toBe(
-      'lead origin'
+      'lead source'
     );
   });
 
-  it('matches "date" inside an unrelated "updates" column', () => {
-    // Should be 'created_at'.
+  it('does not take "updates" for a date column', () => {
     expect(guessColumnMapping(['name', 'phone', 'updates', 'created_at']).created_at).toBe(
-      'updates'
+      'created_at'
     );
   });
 
-  it('matches the bare "id" candidate inside an unrelated column', () => {
-    // Should be undefined, or 'lead_id' when one is present.
-    expect(guessColumnMapping(['valid_email', 'name', 'phone']).lead_id).toBe('valid_email');
+  it('does not find "id" inside other words', () => {
+    expect(guessColumnMapping(['valid_email', 'paid', 'name', 'phone']).lead_id).toBeUndefined();
   });
 
-  it('lets an "amount" column win over an explicit "order_value"', () => {
-    // Should be 'order_value'.
+  it('prefers "order_value" over "discount_amount"', () => {
     expect(
       guessColumnMapping(['name', 'phone', 'discount_amount', 'order_value']).order_value
-    ).toBe('discount_amount');
+    ).toBe('order_value');
+  });
+});
+
+describe('a typical Indian enquiry sheet', () => {
+  const csv = [
+    'Customer Name,Paid,Mobile Number,Lead Source,Enquiry Date,Status',
+    'Nimisha,No,9876543210,Instagram,15/08/2026,Converted',
+    'Tony,No,9876543211,Walk-in,05/08/2026,Not Converted',
+    'Hiba,No,9876543212,Facebook Ads,5-8-26 6:30 PM,No Answer',
+  ].join('\n');
+
+  function load(text: string) {
+    const { headers, rows } = parseCSV(text);
+    const mapping = guessColumnMapping(headers);
+    return { headers, rows, mapping, leads: mapRowsToLeadsWithHeaders(headers, rows, mapping) };
+  }
+
+  function localDate(iso: string): string {
+    const d = new Date(iso);
+    return `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()} ${d.getHours()}:${d.getMinutes()}`;
+  }
+
+  it('reads day-first dates, everyday source names and everyday outcomes', () => {
+    const { leads } = load(csv);
+    expect(leads.map((l) => localDate(l.created_at))).toEqual([
+      '15/8/2026 0:0',
+      '5/8/2026 0:0',
+      '5/8/2026 18:30',
+    ]);
+    expect(leads.map((l) => l.source)).toEqual(['ig', 'walkin', 'fb']);
+    expect(leads.map((l) => l.status)).toEqual(['won', 'lost', 'no_response']);
+    expect(validateLeadsForScoring(leads).warnings).toEqual([]);
+  });
+
+  it('reads a column month-first only when a value proves it', () => {
+    const { leads } = load('name,phone,date\nA,1,08/05/2026\nB,2,08/25/2026');
+    expect(leads.map((l) => localDate(l.created_at))).toEqual(['5/8/2026 0:0', '25/8/2026 0:0']);
+  });
+
+  it('counts blank, impossible and unmapped dates', () => {
+    const some = load('name,phone,date\nA,1,15/08/2026\nB,2,31/02/2026\nC,3,\nD,4,soon');
+    expect(countUnreadableDates(some.headers, some.rows, some.mapping)).toBe(3);
+    const none = load('name,phone\nA,1\nB,2');
+    expect(countUnreadableDates(none.headers, none.rows, none.mapping)).toBe(2);
   });
 });
 
@@ -330,20 +358,17 @@ describe('validateLeadsForScoring', () => {
       makeLead({ status: 'lost' }),
       makeLead({ status: 'no_response' }),
     ]);
-    expect(result.error).toBeNull();
     expect(result.warnings).toEqual([]);
   });
 
-  // The label is derived from converted status (`won` in CSV), so without one
-  // the model trains on an all-zero target and scores every lead identically.
-  it('rejects a file with no converted leads', () => {
+  it('accepts a file with no converted leads and says how it was ranked', () => {
     const result = validateLeadsForScoring([makeLead({ status: 'lost' }), makeLead({ status: 'new' })]);
-    expect(result.error).toContain('No leads are marked as converted');
+    expect(result.warnings).toHaveLength(1);
+    expect(result.warnings[0]).toContain('lead source and age');
   });
 
   it('warns when there are no negative examples to contrast against', () => {
     const result = validateLeadsForScoring([makeLead({ status: 'won' }), makeLead({ status: 'new' })]);
-    expect(result.error).toBeNull();
     expect(result.warnings.join(' ')).toContain('no examples of a lead that did not convert');
   });
 
@@ -356,7 +381,6 @@ describe('validateLeadsForScoring', () => {
       makeLead({ status: 'lost', source: 'walkin' }),
       makeLead({ status: 'lost', source: 'other' }),
     ]);
-    expect(result.error).toBeNull();
     expect(result.warnings.join(' ')).not.toMatch(/source/i);
   });
 
@@ -370,7 +394,6 @@ describe('validateLeadsForScoring', () => {
       makeLead({ status: 'lost', source: 'website referral' }),
     ];
     const result = validateLeadsForScoring(leads);
-    expect(result.error).toBeNull();
     expect(result.warnings).toHaveLength(1);
     expect(result.warnings[0]).toContain('2 of 4 leads (50%)');
     expect(result.warnings[0]).toContain('facebook');
