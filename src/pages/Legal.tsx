@@ -281,6 +281,11 @@ export function RefundsPage() {
           not store a payment mandate and we do not take money from you automatically. Nothing is
           charged again unless you choose to pay again.
         </p>
+        <p>
+          Each payment covers 30 days. After that you can still view, work through and export your
+          leads, but adding new ones needs a renewal. Renewing the same plan early adds 30 days to
+          the time you have left.
+        </p>
       </Section>
 
       <Section title="3. Refunds">

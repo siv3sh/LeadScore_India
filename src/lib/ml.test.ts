@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { validateLeadsForScoring } from './csvParser';
+import { SOURCES, validateLeadsForScoring } from './csvParser';
 import {
   computeAUC,
   engineerFeatures,
@@ -20,6 +20,8 @@ import {
 afterEach(() => {
   vi.useRealTimers();
 });
+
+const oneHot = (source: string) => SOURCES.map((s) => (s === source ? 1 : 0));
 
 describe('sigmoid', () => {
   it('is 0.5 at zero', () => {
@@ -108,20 +110,16 @@ describe('computeAUC', () => {
 });
 
 describe('engineerFeatures', () => {
-  it('produces the documented feature vector: 6 signals plus 6 one-hot sources', () => {
-    expect(engineerFeatures(makeLead(), BASE_TIME)).toHaveLength(12);
+  it('produces the documented feature vector: 6 signals plus one per source', () => {
+    expect(engineerFeatures(makeLead(), BASE_TIME)).toHaveLength(6 + SOURCES.length);
   });
 
   it('one-hot encodes a known source', () => {
-    expect(engineerFeatures(makeLead({ source: 'referral' }), BASE_TIME).slice(6)).toEqual([
-      0, 0, 0, 1, 0, 0,
-    ]);
+    expect(engineerFeatures(makeLead({ source: 'referral' }), BASE_TIME).slice(6)).toEqual(oneHot('referral'));
   });
 
   it('is case- and whitespace-insensitive about source', () => {
-    expect(engineerFeatures(makeLead({ source: '  Referral ' }), BASE_TIME).slice(6)).toEqual([
-      0, 0, 0, 1, 0, 0,
-    ]);
+    expect(engineerFeatures(makeLead({ source: '  Referral ' }), BASE_TIME).slice(6)).toEqual(oneHot('referral'));
   });
 
   it('measures age with log1p against the reference time, not the wall clock', () => {
@@ -470,13 +468,78 @@ describe('unrecognised source', () => {
   // Both halves of the contract: the model cannot represent the value, and the
   // upload step tells the user so rather than silently scoring on nothing.
   it('one-hots to all zeros and produces a warning', () => {
-    const lead = makeLead({ source: 'justdial', status: 'won' });
+    const lead = makeLead({ source: 'pamphlet', status: 'won' });
 
-    expect(engineerFeatures(lead, BASE_TIME).slice(6)).toEqual([0, 0, 0, 0, 0, 0]);
+    expect(engineerFeatures(lead, BASE_TIME).slice(6)).toEqual(oneHot('pamphlet'));
     expect(
-      validateLeadsForScoring([lead, makeLead({ source: 'justdial', status: 'lost' })]).warnings.join(
+      validateLeadsForScoring([lead, makeLead({ source: 'pamphlet', status: 'lost' })]).warnings.join(
         ' '
       )
     ).toContain('2 of 2 leads (100%)');
+  });
+});
+
+describe('ranking leads that still need a call', () => {
+  it('gives the high-priority places to open leads, not closed ones', () => {
+    const open = labelledLeads({ won: 0, lost: 0, open: 10 });
+    const { scoredLeads } = scoreLeads([...separableLeads(100), ...open]);
+    const high = scoredLeads.filter((l) => l.priority === 'high');
+    expect(high).toHaveLength(2);
+    expect(high.every((l) => l.status === 'new')).toBe(true);
+  });
+
+  it('learns from history without returning it', () => {
+    const fresh = [
+      makeLead({ lead_id: 'a', source: 'fb', status: 'new' }),
+      makeLead({ lead_id: 'b', source: 'google', status: 'new' }),
+    ];
+    const history = Array.from({ length: 80 }, (_, i) =>
+      makeLead({ source: i % 2 ? 'google' : 'fb', status: i % 2 && i % 8 !== 1 ? 'won' : 'lost' })
+    );
+    const { scoredLeads, predictive } = scoreLeads(fresh, history);
+    expect(scoredLeads.map((l) => l.lead_id)).toEqual(['a', 'b']);
+    expect(predictive).toBe(true);
+    expect(scoredLeads[1].conversion_probability).toBeGreaterThan(scoredLeads[0].conversion_probability);
+    expect(scoredLeads[1].score_reason).toContain('of 40 past Google leads converted');
+  });
+
+  it('leans on the usual pattern while results are few', () => {
+    // Ten results that happen to say nothing about referrals either way.
+    const few = Array.from({ length: 10 }, (_, i) =>
+      makeLead({ source: 'google', status: i < 3 ? 'won' : 'lost' })
+    );
+    const { scoredLeads } = scoreLeads(
+      [makeLead({ source: 'fb', status: 'new' }), makeLead({ source: 'referral', status: 'new' })],
+      few
+    );
+    expect(scoredLeads[1].conversion_probability).toBeGreaterThan(scoredLeads[0].conversion_probability);
+  });
+});
+
+describe('fresh leads and lead age', () => {
+  // Every past result is older than every fresh lead. A model that learned from
+  // age scored such leads near zero, next to a reason saying half convert.
+  it('scores a fresh lead near the rate its source has actually converted at', () => {
+    const history = Array.from({ length: 120 }, (_, i) =>
+      makeLead({
+        source: i % 2 ? 'referral' : 'fb',
+        // Older leads converted more, which is only an accident of timing.
+        created_at: new Date(BASE_TIME - (30 + i) * DAY_MS).toISOString(),
+        status: (i % 2 && i % 4 === 1) || i > 110 ? 'won' : 'lost',
+      })
+    );
+    const [lead] = scoreLeads([makeLead({ source: 'referral', status: 'new' })], history).scoredLeads;
+    expect(lead.score_0_100).toBeGreaterThan(45);
+    expect(lead.score_0_100).toBeLessThan(75);
+  });
+
+  it('ranks an open enquiry lower once it has gone cold', () => {
+    const at = (days: number) => new Date(BASE_TIME - days * DAY_MS).toISOString();
+    const open = [0, 30, 120].map((days) => makeLead({ status: 'new', created_at: at(days) }));
+    const [fresh, month, cold] = scoreLeads(open, separableLeads(60)).scoredLeads.map(
+      (l) => l.conversion_probability
+    );
+    expect(fresh).toBeGreaterThan(month);
+    expect(month).toBeGreaterThan(cold);
   });
 });

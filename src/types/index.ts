@@ -66,6 +66,7 @@ export interface Upload {
   file_name: string;
   row_count: number;
   status: UploadStatus;
+  /** Null when the list was ranked by source and age rather than past results. */
   model_auc: number | null;
   conversion_rate: number | null;
   created_at: string;
@@ -93,6 +94,10 @@ export interface Lead {
   suggested_action: string | null;
   /** When in the future, hide from Today's list until then. */
   snoozed_until: string | null;
+  /** Status as it was in the file or Sheet. Null on leads saved before Dec 2026. */
+  imported_status: string | null;
+  /** Why the lead is ranked where it is. Null on leads saved before Dec 2026. */
+  score_reason: string | null;
   created_at: string;
 }
 

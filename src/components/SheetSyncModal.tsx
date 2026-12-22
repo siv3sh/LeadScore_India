@@ -36,7 +36,8 @@ export default function SheetSyncModal({
 
   const [step, setStep] = useState<Step>('link');
   const [urlInput, setUrlInput] = useState(existingUrl);
-  const [autoSync, setAutoSync] = useState(workspace.sheet_sync_enabled ?? true);
+  // On for a first connection: the column defaults to false, which is not a choice.
+  const [autoSync, setAutoSync] = useState(workspace.sheet_url ? workspace.sheet_sync_enabled : true);
   const [csvText, setCsvText] = useState('');
   const [headers, setHeaders] = useState<string[]>([]);
   const [rows, setRows] = useState<string[][]>([]);

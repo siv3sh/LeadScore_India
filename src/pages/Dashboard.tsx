@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, type ReactNode } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import {
   Upload as UploadIcon,
   Download,
@@ -29,6 +29,7 @@ import {
 import { useAuth } from '@/lib/auth';
 import {
   processCSVUpload,
+  rerankUpload,
   fetchUploads,
   fetchLeads,
   deleteUpload,
@@ -53,6 +54,7 @@ import {
 } from '@/lib/csvParser';
 import { readUploadAsCsv } from '@/lib/spreadsheet';
 import {
+  callOrderTier,
   formatINR,
   formatSource,
   formatStatus,
@@ -77,9 +79,13 @@ import {
 import {
   buildSheetOutcomeTsv,
   copyTextToClipboard,
+  CUSTOM_MESSAGE_MAX_LEN,
+  DEFAULT_CUSTOM_MESSAGE,
   leadsWithOutreachLogged,
+  loadCustomMessage,
   loadOutreachLang,
   OUTREACH_LANG_OPTIONS,
+  saveCustomMessage,
   saveOutreachLang,
   uiLabel,
   WA_TEMPLATE_OPTIONS,
@@ -99,7 +105,7 @@ import {
   type CustomStatus,
 } from '@/lib/userPrefs';
 import { shouldAutoSyncSheet } from '@/lib/googleSheet';
-import { formatTrialEnd, getTrialState } from '@/lib/trial';
+import { formatTrialEnd, getPaidPlanState, getTrialState } from '@/lib/trial';
 import LeadCharts from '@/components/LeadCharts';
 import BrandLogo from '@/components/BrandLogo';
 import MenuDropdown from '@/components/MenuDropdown';
@@ -109,6 +115,9 @@ import SheetSyncModal from '@/components/SheetSyncModal';
 import TiltCard from '@/components/TiltCard';
 import { getPlan, type Priority } from '@/types';
 import type { Upload, Lead } from '@/types';
+
+/** Rows drawn at a time. Drawing a 50,000-lead list at once freezes a phone. */
+const ROWS_PER_PAGE = 100;
 
 export default function Dashboard() {
   const { workspace, subscription, signOut, refreshWorkspace, user, profile } = useAuth();
@@ -138,30 +147,45 @@ export default function Dashboard() {
   const [outreachLang, setOutreachLang] = useState<OutreachLang>(() => loadOutreachLang());
   const [waTemplate, setWaTemplate] = useState<WaTemplateId>('follow_up');
   const [copyNote, setCopyNote] = useState<string | null>(null);
+  const noteTimer = useRef<number>();
   const plan = getPlan(subscription?.plan ?? 'free');
   const trial = getTrialState(subscription);
+  const paidPlan = getPaidPlanState(subscription);
+  const [customMessage, setCustomMessage] = useState(DEFAULT_CUSTOM_MESSAGE);
+  const [visibleRows, setVisibleRows] = useState(ROWS_PER_PAGE);
+  const [reranking, setReranking] = useState(false);
+  const [callOrder, setCallOrder] = useState<Map<string, number>>(new Map());
 
+  // The call order is fixed when a list loads. Working it out live would make a
+  // lead jump away the moment someone taps Call, before they can mark the result.
+  const showLeads = useCallback((next: Lead[]) => {
+    setLeads(next);
+    setCallOrder(new Map(next.map((l) => [l.id, callOrderTier(l.status, l.snoozed_until)])));
+    setVisibleRows(ROWS_PER_PAGE);
+  }, []);
+
+  const workspaceId = workspace?.id;
   const loadData = useCallback(async () => {
-    if (!workspace) return;
+    if (!workspaceId) return;
     setLoadingData(true);
     setError(null);
     try {
       const [ups, used] = await Promise.all([
-        fetchUploads(workspace.id),
-        getMonthlyLeadCount(workspace.id),
+        fetchUploads(workspaceId),
+        getMonthlyLeadCount(workspaceId),
       ]);
       setUploads(ups);
       setMonthlyCount(used);
 
       const latest = ups[0] ?? null;
       setSelectedUpload(latest);
-      setLeads(latest ? await fetchLeads(workspace.id, latest.id) : []);
+      showLeads(latest ? await fetchLeads(workspaceId, latest.id) : []);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load your leads');
     } finally {
       setLoadingData(false);
     }
-  }, [workspace]);
+  }, [workspaceId, showLeads]);
 
   useEffect(() => {
     loadData();
@@ -180,6 +204,7 @@ export default function Dashboard() {
     setScoreFirst(saved.scoreFirst);
     setDateFilter(saved.date);
     setCustomStatuses(loadCustomStatuses(userId));
+    setCustomMessage(loadCustomMessage(userId));
     setFiltersHydrated(true);
   }, [user?.id]);
 
@@ -251,9 +276,10 @@ export default function Dashboard() {
     setSelectedUpload(upload);
     setSelectedIds(new Set());
     try {
-      setLeads(await fetchLeads(workspace.id, upload.id));
+      showLeads(await fetchLeads(workspace.id, upload.id));
     } catch {
-      setLeads([]);
+      showLeads([]);
+      setError('Could not load that list. Please try again.');
     }
   }
 
@@ -269,14 +295,14 @@ export default function Dashboard() {
       if (selectedUpload?.id === uploadId) {
         const next = remaining[0] ?? null;
         setSelectedUpload(next);
-        setLeads(next ? await fetchLeads(workspace.id, next.id) : []);
+        showLeads(next ? await fetchLeads(workspace.id, next.id) : []);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to delete upload');
     }
   }
 
-  function getFilteredLeads(): Lead[] {
+  const filteredLeads = useMemo(() => {
     const query = searchQuery.toLowerCase().trim();
     const todayKey = localDateKey(new Date());
     const rows = leads.filter((l) => {
@@ -303,13 +329,15 @@ export default function Dashboard() {
 
     return rows.slice().sort((a, b) => {
       if (scoreFirst) {
+        const tier = (callOrder.get(a.id) ?? 0) - (callOrder.get(b.id) ?? 0);
+        if (tier !== 0) return tier;
         return (b.score_0_100 ?? 0) - (a.score_0_100 ?? 0);
       }
       const aTime = a.created_at_lead || a.created_at;
       const bTime = b.created_at_lead || b.created_at;
       return bTime.localeCompare(aTime);
     });
-  }
+  }, [leads, callOrder, searchQuery, priorityFilter, sourceFilter, statusFilter, dateFilter, scoreFirst]);
 
   async function applyLeadPatch(
     leadId: string,
@@ -320,12 +348,13 @@ export default function Dashboard() {
     }
   ) {
     setActionError(null);
-    const previous = leads;
+    const before = leads.find((l) => l.id === leadId);
     setLeads((curr) => curr.map((l) => (l.id === leadId ? { ...l, ...patch } : l)));
     try {
       await updateLeadOutreach(leadId, patch);
     } catch (err) {
-      setLeads(previous);
+      // Only this lead: others may have been updated while the save was running.
+      if (before) setLeads((curr) => curr.map((l) => (l.id === leadId ? before : l)));
       setActionError(err instanceof Error ? err.message : 'Could not update that lead');
     }
   }
@@ -413,6 +442,37 @@ export default function Dashboard() {
     });
   }
 
+  async function handleRerank() {
+    if (!workspace || !selectedUpload) return;
+    setActionError(null);
+    setReranking(true);
+    try {
+      const result = await rerankUpload(workspace.id, selectedUpload.id);
+      const [ups, updated] = await Promise.all([
+        fetchUploads(workspace.id),
+        fetchLeads(workspace.id, selectedUpload.id),
+      ]);
+      setUploads(ups);
+      setSelectedUpload(ups.find((u) => u.id === selectedUpload.id) ?? selectedUpload);
+      showLeads(updated);
+      flashNote(
+        result.predictive
+          ? `Ranking updated from ${result.metrics.trainSize.toLocaleString('en-IN')} past results`
+          : 'Ranking updated by source and age. Mark more results to improve it.'
+      );
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Could not update the ranking');
+    } finally {
+      setReranking(false);
+    }
+  }
+
+  function flashNote(note: string) {
+    window.clearTimeout(noteTimer.current);
+    setCopyNote(note);
+    noteTimer.current = window.setTimeout(() => setCopyNote(null), 3500);
+  }
+
   function setLang(lang: OutreachLang) {
     setOutreachLang(lang);
     saveOutreachLang(lang);
@@ -430,8 +490,7 @@ export default function Dashboard() {
     try {
       await copyTextToClipboard(buildSheetOutcomeTsv(rows));
       setActionError(null);
-      setCopyNote(uiLabel(outreachLang, 'copied'));
-      window.setTimeout(() => setCopyNote(null), 3500);
+      flashNote(uiLabel(outreachLang, 'copied'));
     } catch {
       setActionError('Could not copy. Try again or use Export CSV.');
     }
@@ -442,9 +501,9 @@ export default function Dashboard() {
   }
 
   function handleExport() {
-    const filtered = getFilteredLeads();
     // Exporting the ticked rows is the only reason to tick them.
-    const rows = selectedIds.size > 0 ? filtered.filter((l) => selectedIds.has(l.id)) : filtered;
+    const rows =
+      selectedIds.size > 0 ? filteredLeads.filter((l) => selectedIds.has(l.id)) : filteredLeads;
     downloadCSV(exportLeadsToCSV(rows), `leads_${selectedUpload?.file_name ?? 'export'}.csv`);
   }
 
@@ -457,7 +516,9 @@ export default function Dashboard() {
     });
   }
 
-  const filteredLeads = getFilteredLeads();
+  const shownLeads = filteredLeads.slice(0, visibleRows);
+  // Null means the order came from the simple rule, so it predicts nothing.
+  const predictive = selectedUpload?.model_auc != null;
   const sources = Array.from(new Set(leads.map((l) => l.source).filter(Boolean))) as string[];
   const todayKey = localDateKey(new Date());
   // Selections survive a filter change, but only visible ones are exported, so
@@ -483,17 +544,27 @@ export default function Dashboard() {
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
         <div className="card p-8 max-w-md text-center">
           <AlertCircle className="w-8 h-8 text-amber-500 mx-auto mb-3" />
-          <h2 className="text-lg font-bold text-slate-900 mb-1">No workspace found</h2>
+          <h2 className="text-lg font-bold text-slate-900 mb-1">Could not load your account</h2>
           <p className="text-sm text-slate-500 mb-5">
-            Your account exists but has no workspace attached, so there's nothing to load. Signing out
-            and back in usually fixes this.
+            Check your internet connection and try again. If this keeps happening, sign out and back
+            in.
           </p>
-          <button onClick={signOut} className="btn-primary">
-            Sign Out
-          </button>
+          <div className="flex justify-center gap-2">
+            <button onClick={() => void refreshWorkspace()} className="btn-primary">
+              Try again
+            </button>
+            <button onClick={signOut} className="btn-secondary">
+              Sign out
+            </button>
+          </div>
         </div>
       </div>
     );
+  }
+
+  const businessName = workspace.name;
+  function messageFor(lead: Lead): string {
+    return whatsappTemplateMessage(waTemplate, outreachLang, lead.name, businessName, customMessage);
   }
 
   return (
@@ -650,6 +721,23 @@ export default function Dashboard() {
         </div>
       )}
 
+      {paidPlan.renewSoon && paidPlan.endsAt && (
+        <div className="text-sm py-2.5 px-4 text-center bg-amber-100 text-amber-900">
+          {paidPlan.ended
+            ? `Your ${plan.name} plan ended on ${formatTrialEnd(paidPlan.endsAt)}. Your leads stay available, but adding more needs a renewal.`
+            : `Your ${plan.name} plan ends on ${formatTrialEnd(paidPlan.endsAt)}.`}{' '}
+          <button
+            onClick={() => {
+              setProfileSection('plans');
+              setShowProfile(true);
+            }}
+            className="underline font-medium hover:opacity-80"
+          >
+            Renew
+          </button>
+        </div>
+      )}
+
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-8">
         <div id="overview" className="mb-5 sm:mb-6 scroll-mt-20">
           <h2 className="text-lg sm:text-xl font-bold text-slate-900">Your list at a glance</h2>
@@ -701,8 +789,8 @@ export default function Dashboard() {
             <StatCard
               icon={TrendingUp}
               label="Predicted conversion"
-              value={`${Math.round(predictedConversion * 100)}%`}
-              hint="Average chance they buy"
+              value={predictive ? `${Math.round(predictedConversion * 100)}%` : '—'}
+              hint={predictive ? 'Average chance they buy' : 'Needs more past results'}
             />
             <StatCard
               icon={Gauge}
@@ -731,7 +819,7 @@ export default function Dashboard() {
 
         <div className="flex flex-col">
         <div id="charts" className="order-3 md:order-2 scroll-mt-20">
-          <LeadCharts leads={leads} />
+          <LeadCharts leads={leads} predictive={predictive} />
         </div>
 
         <div className="order-2 md:order-3">
@@ -767,6 +855,17 @@ export default function Dashboard() {
             <div className="p-4 flex flex-col gap-3 border-b border-slate-100">
               <div className="flex flex-wrap items-center gap-2">
                 <ScoreFirstToggle on={scoreFirst} onChange={setScoreFirst} />
+
+                <button
+                  type="button"
+                  onClick={() => void handleRerank()}
+                  disabled={reranking}
+                  className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 transition disabled:opacity-60"
+                  title="Rank this list again using the results you have marked"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${reranking ? 'animate-spin' : ''}`} />
+                  Update ranking
+                </button>
 
                 <div className="ml-auto flex items-center gap-1.5">
                   <button
@@ -918,6 +1017,25 @@ export default function Dashboard() {
                   }))}
                 />
               </div>
+
+              {waTemplate === 'custom' && (
+                <div>
+                  <label htmlFor="custom-message" className="block text-xs text-slate-500 mb-1">
+                    Your WhatsApp message. {'{name}'} and {'{business}'} are filled in for you.
+                  </label>
+                  <textarea
+                    id="custom-message"
+                    rows={3}
+                    maxLength={CUSTOM_MESSAGE_MAX_LEN}
+                    value={customMessage}
+                    onChange={(e) => {
+                      setCustomMessage(e.target.value);
+                      if (user) saveCustomMessage(user.id, e.target.value);
+                    }}
+                    className="input-field text-sm"
+                  />
+                </div>
+              )}
             </div>
 
             {filteredLeads.length === 0 ? (
@@ -932,14 +1050,14 @@ export default function Dashboard() {
             ) : (
               <>
                 <ul className="md:hidden divide-y divide-slate-100">
-                  {filteredLeads.map((lead) => (
+                  {shownLeads.map((lead) => (
                     <LeadMobileCard
                       key={lead.id}
                       lead={lead}
                       selected={selectedIds.has(lead.id)}
                       onToggle={() => toggleLead(lead.id)}
                       customStatuses={customStatuses}
-                      waTemplate={waTemplate}
+                      message={messageFor(lead)}
                       outreachLang={outreachLang}
                       onSetGridStatus={setGridStatus}
                       onApplyCustom={applyCustomGridStatus}
@@ -975,7 +1093,7 @@ export default function Dashboard() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-50">
-                      {filteredLeads.map((lead) => {
+                      {shownLeads.map((lead) => {
                         const priority = lead.priority ?? 'low';
                         return (
                           <tr key={lead.id} className="hover:bg-slate-50/60 transition">
@@ -1002,6 +1120,11 @@ export default function Dashboard() {
                                 {lead.phone || 'No phone'}
                                 {lead.city ? ` · ${lead.city}` : ''}
                               </p>
+                              {lead.score_reason && (
+                                <p className="text-[11px] text-slate-500 mt-0.5 max-w-[260px]">
+                                  {lead.score_reason}
+                                </p>
+                              )}
                             </td>
                             <td className="px-3 py-3">
                               <div className="flex items-center gap-2">
@@ -1042,7 +1165,7 @@ export default function Dashboard() {
                             <td className="px-3 py-3 pr-4">
                               <LeadOutreachActions
                                 lead={lead}
-                                waTemplate={waTemplate}
+                                message={messageFor(lead)}
                                 outreachLang={outreachLang}
                                 onContact={markContacted}
                                 variant="icons"
@@ -1055,6 +1178,18 @@ export default function Dashboard() {
                   </table>
                 </div>
               </>
+            )}
+
+            {shownLeads.length < filteredLeads.length && (
+              <div className="px-4 py-3 border-t border-slate-100 text-center">
+                <button
+                  type="button"
+                  onClick={() => setVisibleRows((count) => count + ROWS_PER_PAGE)}
+                  className="btn-secondary"
+                >
+                  Show {Math.min(ROWS_PER_PAGE, filteredLeads.length - shownLeads.length)} more
+                </button>
+              </div>
             )}
 
             <div className="px-4 py-3 text-xs text-slate-400 border-t border-slate-100 flex items-center gap-3">
@@ -1073,7 +1208,7 @@ export default function Dashboard() {
                 All
               </label>
               <span className="min-w-0">
-                {`Showing ${filteredLeads.length} of ${leads.length} leads`}
+                {`Showing ${shownLeads.length} of ${filteredLeads.length} leads`}
                 {selectedVisible > 0 && ` · ${selectedVisible} selected for export`}
               </span>
             </div>
@@ -1263,18 +1398,8 @@ function UploadModal({
     setError(null);
 
     try {
-      const monthlyCount = await getMonthlyLeadCount(workspaceId);
-      if (monthlyCount + rows.length > planLimit) {
-        setError(
-          `This upload would exceed your plan limit (${planLimit.toLocaleString('en-IN')} leads/month). You've used ${monthlyCount.toLocaleString('en-IN')} this month. Please upgrade your plan.`
-        );
-        setStep('mapping');
-        return;
-      }
-
-      const res = await processCSVUpload(workspaceId, fileName, csvText, mapping);
+      const res = await processCSVUpload(workspaceId, fileName, csvText, mapping, planLimit);
       setResult(res);
-      setTimeout(onSuccess, 1500);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to process upload');
       setStep('mapping');
@@ -1424,8 +1549,8 @@ function UploadModal({
                     <span className="font-medium">converted</span>,{' '}
                     <span className="font-medium">not converted</span>, and{' '}
                     <span className="font-medium">no response</span> (CSV values:{' '}
-                    {RESOLVED_STATUSES.join(', ')}). With no converted leads, the list is ordered by
-                    source and lead age instead. Open
+                    {RESOLVED_STATUSES.join(', ')}). Until there are enough, the list is ordered by
+                    source and lead age. Open
                     stages such as new, contacted, or unknown are scored but not used for training.
                   </p>
                 </div>
@@ -1478,11 +1603,13 @@ function UploadModal({
                   </div>
                   <h3 className="text-lg font-bold text-slate-900 mb-1">Scoring Complete!</h3>
                   <p className="text-sm text-slate-500 mb-4">
-                    {result.leadCount} leads scored
-                    {result.metrics.trainSize > 0 && ` · Model AUC: ${result.metrics.auc.toFixed(3)}`}
+                    {result.leadCount.toLocaleString('en-IN')} leads ranked
+                    {result.predictive
+                      ? ` from ${result.metrics.trainSize.toLocaleString('en-IN')} past results`
+                      : ' by source and age'}
                   </p>
-                  {/* Without a trained model these figures would be meaningless. */}
-                  {result.metrics.trainSize > 0 && <div className="grid grid-cols-3 gap-3 max-w-sm mx-auto">
+                  {/* Without a real pattern these figures would be meaningless. */}
+                  {result.predictive && <div className="grid grid-cols-3 gap-3 max-w-sm mx-auto">
                     <div className="p-3 rounded-lg bg-slate-50">
                       <p className="text-xs text-slate-500">Accuracy</p>
                       <p className="font-bold text-slate-800">{(result.metrics.accuracy * 100).toFixed(0)}%</p>
@@ -1509,6 +1636,9 @@ function UploadModal({
                       ))}
                     </div>
                   )}
+                  <button type="button" onClick={onSuccess} className="btn-primary mt-6">
+                    See my call list
+                  </button>
                 </>
               ) : (
                 <>
@@ -1562,9 +1692,8 @@ function StatusGuidance({
       )}
       {summary.wonCount === 0 && (
         <p className="text-amber-700">
-          Nothing is marked as converted, so leads will be ordered by source and age. To rank from
-          your past results, map a column that includes{' '}
-          <span className="font-medium">converted</span> leads.
+          Nothing here is marked <span className="font-medium">converted</span>. Leads will be ranked
+          from your earlier uploads if they have results, or by source and age if not.
         </p>
       )}
       {summary.wonCount > 0 && !hasNegatives && (
@@ -1696,21 +1825,18 @@ function LeadStatusMenu({
 
 function LeadOutreachActions({
   lead,
-  waTemplate,
+  message,
   outreachLang,
   onContact,
   variant,
 }: {
   lead: Lead;
-  waTemplate: WaTemplateId;
+  message: string;
   outreachLang: OutreachLang;
   onContact: (leadId: string) => void;
   variant: 'icons' | 'buttons';
 }) {
-  const waHref = whatsappHref(
-    lead.phone,
-    whatsappTemplateMessage(waTemplate, outreachLang, lead.name)
-  );
+  const waHref = whatsappHref(lead.phone, message);
   const callHref = telLink(lead.phone);
   const waLabel = uiLabel(outreachLang, 'whatsapp');
   const callLabel = uiLabel(outreachLang, 'call');
@@ -1793,7 +1919,7 @@ function LeadMobileCard({
   selected,
   onToggle,
   customStatuses,
-  waTemplate,
+  message,
   outreachLang,
   onSetGridStatus,
   onApplyCustom,
@@ -1804,7 +1930,7 @@ function LeadMobileCard({
   selected: boolean;
   onToggle: () => void;
   customStatuses: CustomStatus[];
-  waTemplate: WaTemplateId;
+  message: string;
   outreachLang: OutreachLang;
   onSetGridStatus: (leadId: string, value: GridStatusValue) => void;
   onApplyCustom: (leadId: string, slug: string) => void;
@@ -1855,6 +1981,9 @@ function LeadMobileCard({
             {formatSource(lead.source)}
             {lead.order_value > 0 ? ` · ${formatINR(lead.order_value)}` : ''}
           </p>
+          {lead.score_reason && (
+            <p className="mt-0.5 text-[11px] text-slate-500">{lead.score_reason}</p>
+          )}
           <div className="mt-2.5">
             <LeadStatusMenu
               lead={lead}
@@ -1867,7 +1996,7 @@ function LeadMobileCard({
           <div className="mt-2.5">
             <LeadOutreachActions
               lead={lead}
-              waTemplate={waTemplate}
+              message={message}
               outreachLang={outreachLang}
               onContact={onContact}
               variant="buttons"

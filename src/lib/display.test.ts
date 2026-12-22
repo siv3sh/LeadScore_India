@@ -23,16 +23,16 @@ import {
 
 describe('formatSource', () => {
   it('labels every source the model one-hot encodes', () => {
-    expect(formatSource('fb')).toBe('Facebook Ads');
+    expect(formatSource('fb')).toBe('Facebook');
     expect(formatSource('ig')).toBe('Instagram');
-    expect(formatSource('google')).toBe('Google Search');
+    expect(formatSource('google')).toBe('Google');
     expect(formatSource('referral')).toBe('Referral');
     expect(formatSource('walkin')).toBe('Walk-in');
     expect(formatSource('other')).toBe('Other');
   });
 
   it('matches regardless of casing', () => {
-    expect(formatSource('FB')).toBe('Facebook Ads');
+    expect(formatSource('FB')).toBe('Facebook');
     expect(formatSource('Referral')).toBe('Referral');
   });
 

@@ -1,11 +1,13 @@
 import type { Priority } from '@/types';
 import { RESOLVED_STATUSES, SOURCES, type RawLead } from './csvParser';
+import { formatSource } from './display';
 
 export interface ScoredLead extends RawLead {
   conversion_probability: number;
   score_0_100: number;
   priority: Priority;
   suggested_action: string;
+  score_reason: string;
 }
 
 export interface TrainingMetrics {
@@ -24,6 +26,8 @@ export interface TrainingMetrics {
 export interface ScoringResult {
   scoredLeads: ScoredLead[];
   metrics: TrainingMetrics;
+  /** False when past results were too few, or too random, to predict from. */
+  predictive: boolean;
   warnings: string[];
 }
 
@@ -46,7 +50,45 @@ const MIN_USEFUL_AUC = 0.55;
 const MIN_ROWS_TO_TRAIN = 10;
 const MIN_PER_CLASS = 2;
 
+/**
+ * How strongly the model holds on to SOURCE_PRIOR, in units of past leads. In
+ * simulations across 10 to 1,000 past results, 15 beat both the bare rule and an
+ * unanchored model on typical data, and still turned around when a business's
+ * own results contradicted the rule.
+ */
+const PRIOR_STRENGTH = 15;
+
+/** Fewest past results from one source before its rate is quoted as a reason. */
+const MIN_ROWS_FOR_REASON = 5;
+
 const DAY_MS = 86400000;
+
+/**
+ * Starting belief, in log-odds, about sources that usually convert better. Past
+ * results override it as they accumulate.
+ */
+const SOURCE_PRIOR: Record<string, number> = { referral: 1, walkin: 0.6 };
+
+/**
+ * Lead age is set here rather than learned. Settled leads are always older than
+ * the open ones being ranked, so a model given their age learns about when they
+ * were entered and then guesses wildly for a fresh lead. Settled leads get no
+ * adjustment: their age today says nothing about the moment they decided.
+ */
+function recencyFor(lead: RawLead, ageDays: number): number {
+  if (RESOLVED_STATUS_SET.has(lead.status)) return 0;
+  if (ageDays <= 7) return 0.4;
+  return ageDays > 90 ? -0.6 : 0;
+}
+
+/** Drops age (the first feature) from what the model may learn; see recencyFor. */
+function learnable(features: number[]): number[] {
+  return [0, ...features.slice(1)];
+}
+
+function priorFor(lead: RawLead): number {
+  return SOURCE_PRIOR[lead.source.toLowerCase().trim()] ?? 0;
+}
 
 function parseDate(value: string | null): number | null {
   if (!value) return null;
@@ -125,6 +167,8 @@ export interface TrainOptions {
   learningRate?: number;
   l2?: number;
   tolerance?: number;
+  /** Known log-odds per row, which the weights are learned on top of. */
+  offsets?: number[];
 }
 
 function computeMeanStd(features: number[][]): { mean: number[]; std: number[] } {
@@ -154,7 +198,7 @@ export function trainLogisticRegression(
   labels: number[],
   options: TrainOptions = {}
 ): LogisticRegressionModel {
-  const { maxEpochs = 500, learningRate = 0.5, l2 = 1e-3, tolerance = 1e-6 } = options;
+  const { maxEpochs = 500, learningRate = 0.5, l2 = 1e-3, tolerance = 1e-6, offsets } = options;
   const n = features.length;
   const d = features[0].length;
   const { mean, std } = computeMeanStd(features);
@@ -187,7 +231,7 @@ export function trainLogisticRegression(
 
     for (let i = 0; i < n; i++) {
       const offset = i * d;
-      let z = bias;
+      let z = bias + (offsets ? offsets[i] : 0);
       for (let j = 0; j < d; j++) z += X[offset + j] * weights[j];
       const error = sigmoid(z) - y[i];
       for (let j = 0; j < d; j++) gradient[j] += error * X[offset + j];
@@ -209,8 +253,12 @@ export function trainLogisticRegression(
   return { weights: Array.from(weights), bias, featureMean: mean, featureStd: std };
 }
 
-export function predict(model: LogisticRegressionModel, features: number[]): number {
-  let z = model.bias;
+export function predict(
+  model: LogisticRegressionModel,
+  features: number[],
+  offset = 0
+): number {
+  let z = model.bias + offset;
   for (let j = 0; j < features.length; j++) {
     if (model.featureStd[j] > 0) {
       z += ((features[j] - model.featureMean[j]) / model.featureStd[j]) * model.weights[j];
@@ -334,13 +382,18 @@ function assignStratifiedFolds(labels: number[], foldCount: number, random: () =
  * 13% base rate no lead ever exceeds a 0.70 cutoff, which left 2.6% of leads
  * marked high and buried a perfectly good ranking under "low priority".
  */
-function assignPriorities(probabilities: number[]): Priority[] {
-  const n = probabilities.length;
-  const order = rankByScoreDesc(probabilities);
+function assignPriorities(rawLeads: RawLead[], probabilities: number[]): Priority[] {
+  // Closed leads need no call, so they must not use up the high-priority places.
+  // A file of nothing but closed leads is still banded, to show what the ranking
+  // would have done.
+  const isOpen = rawLeads.map((lead) => lead.status !== 'won' && lead.status !== 'lost');
+  const anyOpen = isOpen.includes(true);
+  const order = rankByScoreDesc(probabilities).filter((i) => !anyOpen || isOpen[i]);
+  const n = order.length;
   const highCutoff = Math.max(1, Math.round(n * HIGH_PRIORITY_FRACTION));
   const mediumCutoff = highCutoff + Math.round(n * MEDIUM_PRIORITY_FRACTION);
 
-  const priorities = new Array<Priority>(n);
+  const priorities = new Array<Priority>(probabilities.length).fill('low');
   order.forEach((index, rank) => {
     priorities[index] = rank < highCutoff ? 'high' : rank < mediumCutoff ? 'medium' : 'low';
   });
@@ -362,17 +415,59 @@ function suggestedActionFor(priority: Priority): string {
   }
 }
 
+/**
+ * One plain sentence per lead, using only figures counted from the past results.
+ */
+function reasonBuilder(pastLeads: RawLead[]): (lead: RawLead) => string {
+  const bySource = new Map<string, { total: number; won: number }>();
+  let won = 0;
+  for (const lead of pastLeads) {
+    const entry = bySource.get(lead.source) ?? { total: 0, won: 0 };
+    entry.total++;
+    if (lead.status === 'won') {
+      entry.won++;
+      won++;
+    }
+    bySource.set(lead.source, entry);
+  }
+
+  return (lead) => {
+    const parts: string[] = [];
+    const past = bySource.get(lead.source);
+    if (past && past.total >= MIN_ROWS_FOR_REASON && won > 0) {
+      const average = Math.round((won / pastLeads.length) * 100);
+      parts.push(
+        `${past.won} of ${past.total} past ${formatSource(lead.source)} leads converted (all sources: ${average}%)`
+      );
+    } else if (priorFor(lead) > 0) {
+      parts.push(`${formatSource(lead.source)} leads usually convert better`);
+    }
+
+    const created = parseDate(lead.created_at);
+    if (created !== null) {
+      // Read by a person today, so unlike the score this is measured from now.
+      const days = Math.floor((Date.now() - created) / DAY_MS);
+      if (days <= 7) parts.push('recent enquiry');
+      else if (days > 90) parts.push('enquired over 3 months ago');
+    }
+    const text = parts.join(' · ');
+    return text.charAt(0).toUpperCase() + text.slice(1);
+  };
+}
+
 function buildScoredLeads(
   rawLeads: RawLead[],
-  probabilities: number[]
+  probabilities: number[],
+  reasonFor: (lead: RawLead) => string
 ): ScoredLead[] {
-  const priorities = assignPriorities(probabilities);
+  const priorities = assignPriorities(rawLeads, probabilities);
   return rawLeads.map((lead, i) => ({
     ...lead,
     conversion_probability: probabilities[i],
     score_0_100: Math.round(probabilities[i] * 100),
     priority: priorities[i],
     suggested_action: suggestedActionFor(priorities[i]),
+    score_reason: reasonFor(lead),
   }));
 }
 
@@ -387,30 +482,35 @@ function detectOutcomeLeakage(labeled: RawLead[]): boolean {
   return wonShare >= 0.99;
 }
 
-export function scoreLeads(rawLeads: RawLead[]): ScoringResult {
+/**
+ * Ranks `rawLeads`. `history` holds settled leads from earlier uploads: they
+ * teach the model what has worked for this business but are not ranked again.
+ */
+export function scoreLeads(rawLeads: RawLead[], history: RawLead[] = []): ScoringResult {
   const warnings: string[] = [];
-  const referenceTime = referenceTimeFor(rawLeads);
-  const features = rawLeads.map((lead) => engineerFeatures(lead, referenceTime));
+  const allLeads = [...rawLeads, ...history];
+  const referenceTime = referenceTimeFor(allLeads);
+  const features = allLeads.map((lead) => engineerFeatures(lead, referenceTime));
 
   const labeledRows: number[] = [];
-  for (let i = 0; i < rawLeads.length; i++) {
-    if (RESOLVED_STATUS_SET.has(rawLeads[i].status)) labeledRows.push(i);
+  for (let i = 0; i < allLeads.length; i++) {
+    if (RESOLVED_STATUS_SET.has(allLeads[i].status)) labeledRows.push(i);
   }
+  const reasonFor = reasonBuilder(labeledRows.map((i) => allLeads[i]));
 
-  const unlabeledCount = rawLeads.length - labeledRows.length;
+  const unlabeledCount = rawLeads.filter((lead) => !RESOLVED_STATUS_SET.has(lead.status)).length;
   if (unlabeledCount > 0) {
     warnings.push(
-      `${unlabeledCount} lead${unlabeledCount === 1 ? '' : 's'} have no settled outcome ` +
-        '(status is not a settled outcome: converted, not converted, or no response). They were scored but left out of training, ' +
-        'because counting an open lead as a failure teaches the model the wrong lesson.'
+      `${unlabeledCount} lead${unlabeledCount === 1 ? ' has' : 's have'} no settled outcome yet. ` +
+        'They are ranked, but not counted as past results.'
     );
   }
 
-  const labels = labeledRows.map((i) => deriveLabel(rawLeads[i]));
+  const labels = labeledRows.map((i) => deriveLabel(allLeads[i]));
   const positives = labels.filter((label) => label === 1).length;
   const negatives = labels.length - positives;
 
-  if (detectOutcomeLeakage(labeledRows.map((i) => rawLeads[i]))) {
+  if (detectOutcomeLeakage(labeledRows.map((i) => allLeads[i]))) {
     warnings.push(
       'Order value and order count were ignored: every lead with an order in this file has ' +
         'already converted, so they reveal the outcome instead of predicting it. A new lead ' +
@@ -420,10 +520,10 @@ export function scoreLeads(rawLeads: RawLead[]): ScoringResult {
 
   if (labels.length < MIN_ROWS_TO_TRAIN || positives < MIN_PER_CLASS || negatives < MIN_PER_CLASS) {
     warnings.push(
-      `Only ${positives} converted and ${negatives} not-converted leads have a settled outcome, which is too ` +
-        'few to train on. Leads are ranked by a simple source-and-recency rule instead.'
+      `There are ${positives} converted and ${negatives} not-converted past leads, which is too few to train on. ` +
+        'For now the order comes from lead source and age. Mark results as you call, then tap Update ranking.'
     );
-    return scoreWithoutTraining(rawLeads, features, labeledRows, labels, warnings);
+    return scoreWithoutTraining(rawLeads, features, warnings, reasonFor);
   }
 
   // Three folds past a few thousand rows keeps a 50k upload inside a couple of
@@ -435,6 +535,7 @@ export function scoreLeads(rawLeads: RawLead[]): ScoringResult {
   // Out-of-fold predictions: every labelled row is scored by a model that never
   // saw it, so the reported AUC is not measured on the training data.
   const outOfFold = new Array<number>(labels.length).fill(0.5);
+  const offsets = labeledRows.map((i) => priorFor(allLeads[i]));
   for (let fold = 0; fold < foldCount; fold++) {
     const trainRows: number[] = [];
     const testRows: number[] = [];
@@ -451,11 +552,12 @@ export function scoreLeads(rawLeads: RawLead[]): ScoringResult {
     }
 
     const foldModel = trainLogisticRegression(
-      trainRows.map((i) => features[labeledRows[i]]),
-      foldLabels
+      trainRows.map((i) => learnable(features[labeledRows[i]])),
+      foldLabels,
+      { l2: PRIOR_STRENGTH / trainRows.length, offsets: trainRows.map((i) => offsets[i]) }
     );
     for (const i of testRows) {
-      outOfFold[i] = predict(foldModel, features[labeledRows[i]]);
+      outOfFold[i] = predict(foldModel, learnable(features[labeledRows[i]]), offsets[i]);
     }
   }
 
@@ -464,21 +566,27 @@ export function scoreLeads(rawLeads: RawLead[]): ScoringResult {
 
   if (auc < MIN_USEFUL_AUC) {
     warnings.push(
-      `The model found no reliable pattern (AUC ${auc.toFixed(2)}, where 0.50 is guessing). ` +
-        'This file has no columns that predict conversion ahead of time, so the ranking below ' +
-        'is close to arbitrary. Add fields known before the outcome — budget, city, product ' +
-        'interest, response time — to get a model worth acting on.'
+      'Your past results show no reliable pattern by source or timing yet, so treat this order as a ' +
+        'rough guide. It gets better as you mark more results.'
     );
   }
 
   const finalModel = trainLogisticRegression(
-    labeledRows.map((i) => features[i]),
-    labels
+    labeledRows.map((i) => learnable(features[i])),
+    labels,
+    { l2: PRIOR_STRENGTH / labels.length, offsets }
   );
-  const probabilities = features.map((vector) => predict(finalModel, vector));
+  const probabilities = rawLeads.map((lead, i) =>
+    predict(
+      finalModel,
+      learnable(features[i]),
+      priorFor(lead) + recencyFor(lead, Math.expm1(features[i][0]))
+    )
+  );
 
   return {
-    scoredLeads: buildScoredLeads(rawLeads, probabilities),
+    scoredLeads: buildScoredLeads(rawLeads, probabilities, reasonFor),
+    predictive: auc >= MIN_USEFUL_AUC,
     metrics: {
       auc,
       accuracy: sliceMetrics.accuracy,
@@ -499,9 +607,8 @@ export function scoreLeads(rawLeads: RawLead[]): ScoringResult {
 function scoreWithoutTraining(
   rawLeads: RawLead[],
   features: number[][],
-  labeledRows: number[],
-  labels: number[],
-  warnings: string[]
+  warnings: string[],
+  reasonFor: (lead: RawLead) => string
 ): ScoringResult {
   const probabilities = rawLeads.map((lead, i) => {
     // features[i][0] is log1p(ageDays); recent leads rank above stale ones.
@@ -514,22 +621,11 @@ function scoreWithoutTraining(
     return Math.min(0.95, Math.max(0.05, score));
   });
 
-  const labeledProbabilities = labeledRows.map((i) => probabilities[i]);
-  const evaluated =
-    labels.length > 0
-      ? evaluateAtTopSlice(labeledProbabilities, labels, HIGH_PRIORITY_FRACTION)
-      : { accuracy: 0, precision: 0, recall: 0 };
-
   return {
-    scoredLeads: buildScoredLeads(rawLeads, probabilities),
-    metrics: {
-      auc: computeAUC(labeledProbabilities, labels),
-      accuracy: evaluated.accuracy,
-      precision: evaluated.precision,
-      recall: evaluated.recall,
-      trainSize: 0,
-      testSize: labels.length,
-    },
+    scoredLeads: buildScoredLeads(rawLeads, probabilities, reasonFor),
+    predictive: false,
+    // Nothing was predicted, so there is nothing to grade.
+    metrics: { auc: 0.5, accuracy: 0, precision: 0, recall: 0, trainSize: 0, testSize: 0 },
     warnings,
   };
 }

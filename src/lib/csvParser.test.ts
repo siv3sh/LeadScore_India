@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   countUnreadableDates,
+  splitRepeatLeads,
   RESOLVED_STATUSES,
   SOURCES,
   generateSampleCSV,
@@ -361,17 +362,6 @@ describe('validateLeadsForScoring', () => {
     expect(result.warnings).toEqual([]);
   });
 
-  it('accepts a file with no converted leads and says how it was ranked', () => {
-    const result = validateLeadsForScoring([makeLead({ status: 'lost' }), makeLead({ status: 'new' })]);
-    expect(result.warnings).toHaveLength(1);
-    expect(result.warnings[0]).toContain('lead source and age');
-  });
-
-  it('warns when there are no negative examples to contrast against', () => {
-    const result = validateLeadsForScoring([makeLead({ status: 'won' }), makeLead({ status: 'new' })]);
-    expect(result.warnings.join(' ')).toContain('no examples of a lead that did not convert');
-  });
-
   it('does not warn when every source is one the model encodes', () => {
     const result = validateLeadsForScoring([
       makeLead({ status: 'won', source: 'fb' }),
@@ -402,12 +392,12 @@ describe('validateLeadsForScoring', () => {
 
   it('still warns when every source is unrecognised', () => {
     const result = validateLeadsForScoring([
-      makeLead({ status: 'won', source: 'justdial' }),
-      makeLead({ status: 'lost', source: 'justdial' }),
+      makeLead({ status: 'won', source: 'pamphlet' }),
+      makeLead({ status: 'lost', source: 'pamphlet' }),
     ]);
     expect(result.warnings).toHaveLength(1);
     expect(result.warnings[0]).toContain('2 of 2 leads (100%)');
-    expect(result.warnings[0]).toContain('justdial');
+    expect(result.warnings[0]).toContain('pamphlet');
   });
 
   it('counts unrecognised sources per row, not per distinct value', () => {
@@ -421,16 +411,18 @@ describe('validateLeadsForScoring', () => {
     expect(result.warnings[0].match(/facebook/g)).toHaveLength(1);
   });
 
+  const oneHot = (source: string) => SOURCES.map((s) => (s === source ? 1 : 0));
+
   it('one-hot encodes unrecognised sources as all zeros without changing valid rows', () => {
     const fb = makeLead({ source: 'fb' });
     const facebook = makeLead({ source: 'facebook' });
     const referral = makeLead({ source: 'referral' });
     const website = makeLead({ source: 'website referral' });
 
-    expect(engineerFeatures(fb, BASE_TIME).slice(6)).toEqual([1, 0, 0, 0, 0, 0]);
-    expect(engineerFeatures(referral, BASE_TIME).slice(6)).toEqual([0, 0, 0, 1, 0, 0]);
-    expect(engineerFeatures(facebook, BASE_TIME).slice(6)).toEqual([0, 0, 0, 0, 0, 0]);
-    expect(engineerFeatures(website, BASE_TIME).slice(6)).toEqual([0, 0, 0, 0, 0, 0]);
+    expect(engineerFeatures(fb, BASE_TIME).slice(6)).toEqual(oneHot('fb'));
+    expect(engineerFeatures(referral, BASE_TIME).slice(6)).toEqual(oneHot('referral'));
+    expect(engineerFeatures(facebook, BASE_TIME).slice(6)).toEqual(oneHot(''));
+    expect(engineerFeatures(website, BASE_TIME).slice(6)).toEqual(oneHot(''));
   });
 });
 
@@ -485,7 +477,18 @@ describe('column constants', () => {
   });
 
   it('lists the sources the model one-hot encodes', () => {
-    expect(SOURCES).toEqual(['fb', 'ig', 'google', 'referral', 'walkin', 'other']);
+    expect(SOURCES).toEqual([
+      'fb',
+      'ig',
+      'google',
+      'referral',
+      'walkin',
+      'whatsapp',
+      'website',
+      'justdial',
+      'indiamart',
+      'other',
+    ]);
   });
 });
 
@@ -501,5 +504,36 @@ describe('ColumnMapping shape', () => {
       status: 'status',
     };
     expect(Object.keys(mapping)).toHaveLength(7);
+  });
+});
+
+describe('parseCSV with awkward cells', () => {
+  it('keeps a line break inside a quoted note in one lead', () => {
+    const { rows } = parseCSV('name,note,phone\n"Riya","call after 6\nnot Sunday",98\nTony,,99');
+    expect(rows).toEqual([
+      ['Riya', 'call after 6 not Sunday', '98'],
+      ['Tony', '', '99'],
+    ]);
+  });
+
+  it('does not lose the leads after a quote that is never closed', () => {
+    const { rows } = parseCSV('name,phone\n"Riya,98\nTony,99');
+    expect(rows).toHaveLength(2);
+    expect(rows[1]).toEqual(['Tony', '99']);
+  });
+});
+
+describe('splitRepeatLeads', () => {
+  it('keeps the newest enquiry per number and never merges missing numbers', () => {
+    const lead = (lead_id: string, phone: string, day: string) =>
+      makeLead({ lead_id, phone, created_at: `2026-09-${day}T00:00:00.000Z` });
+    const { leads, repeats } = splitRepeatLeads([
+      lead('new', '+91 98765 43210', '10'),
+      lead('old', '09876543210', '01'),
+      lead('blank1', '', '01'),
+      lead('blank2', '', '01'),
+    ]);
+    expect(leads.map((l) => l.lead_id)).toEqual(['new', 'blank1', 'blank2']);
+    expect(repeats.map((l) => l.lead_id)).toEqual(['old']);
   });
 });

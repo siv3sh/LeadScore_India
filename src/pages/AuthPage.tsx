@@ -43,6 +43,7 @@ export default function AuthPage() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    setNotice(null);
     setLoading(true);
 
     if (mode === 'signup') {
@@ -51,11 +52,12 @@ export default function AuthPage() {
         setLoading(false);
         return;
       }
-      const { error } = await signUp(email, password, workspaceName);
-      if (error) {
-        setError(error);
-        setLoading(false);
+      const { error, needsConfirmation } = await signUp(email, password, workspaceName.trim());
+      if (error) setError(error);
+      if (needsConfirmation) {
+        setNotice('Check your email for a confirmation link to finish signing up.');
       }
+      if (error || needsConfirmation) setLoading(false);
       return;
     }
 

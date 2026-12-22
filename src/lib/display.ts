@@ -2,11 +2,15 @@ import type { Priority } from '@/types';
 
 /** Friendly names for the sources the model one-hot encodes. */
 const SOURCE_LABELS: Record<string, string> = {
-  fb: 'Facebook Ads',
+  fb: 'Facebook',
   ig: 'Instagram',
-  google: 'Google Search',
+  google: 'Google',
   referral: 'Referral',
   walkin: 'Walk-in',
+  whatsapp: 'WhatsApp',
+  website: 'Website',
+  justdial: 'Justdial',
+  indiamart: 'IndiaMART',
   other: 'Other',
 };
 
@@ -173,12 +177,6 @@ export function whatsappHref(phone: string | null, message?: string): string | n
   return `https://wa.me/${digits}?text=${encodeURIComponent(message.trim())}`;
 }
 
-/** Short follow-up copy Indian SMB callers can send as-is. */
-export function defaultWhatsAppMessage(name: string | null): string {
-  const who = name?.trim() || 'there';
-  return `Hi ${who}, this is a quick follow-up from our team. When would be a good time to talk?`;
-}
-
 /** Statuses that mean "already handled" for Today's call list. */
 export function isSettledOutreachStatus(status: string | null): boolean {
   if (!status) return false;
@@ -190,6 +188,16 @@ export function isSettledOutreachStatus(status: string | null): boolean {
     key === 'no_response' ||
     key === 'no_answer'
   );
+}
+
+/**
+ * Where a lead belongs in the working list: 0 still to contact, 1 already
+ * contacted, 2 closed or waiting until tomorrow.
+ */
+export function callOrderTier(status: string | null, snoozedUntil: string | null): 0 | 1 | 2 {
+  const key = normalizeLeadStatus(status);
+  if (key === 'won' || key === 'lost' || isSnoozed(snoozedUntil)) return 2;
+  return isSettledOutreachStatus(status) ? 1 : 0;
 }
 
 export function isSnoozed(snoozedUntil: string | null | undefined, now = new Date()): boolean {

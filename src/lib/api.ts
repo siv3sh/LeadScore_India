@@ -4,9 +4,14 @@ import { scoreLeads, type TrainingMetrics } from '@/lib/ml';
 import {
   countUnreadableDates,
   mapRowsToLeadsWithHeaders,
+  normalizeStatus,
   parseCSV,
+  phoneKey,
+  RESOLVED_STATUSES,
+  splitRepeatLeads,
   validateLeadsForScoring,
   type ColumnMapping,
+  type RawLead,
 } from '@/lib/csvParser';
 import {
   isSheetSyncUploadName,
@@ -15,26 +20,37 @@ import {
 } from '@/lib/googleSheet';
 
 export interface UploadResult {
-  upload: Upload;
   metrics: TrainingMetrics;
+  /** False when the order comes from the simple rule rather than past results. */
+  predictive: boolean;
   leadCount: number;
   warnings: string[];
 }
 
-export async function processCSVUpload(
-  workspaceId: string,
-  fileName: string,
-  csvText: string,
-  mapping: ColumnMapping
-): Promise<UploadResult> {
+const BATCH_SIZE = 500;
+/**
+ * Supabase returns at most 1,000 rows per request by default, so anything larger
+ * has to be read in pages or the rest silently goes missing.
+ */
+const PAGE_SIZE = 1000;
+/** Recent results say more about the next lead than old ones, and cost less to load. */
+const MAX_HISTORY = 5000;
+
+interface PreparedLeads {
+  leads: RawLead[];
+  /** Older rows for people who appear again; used as past results only. */
+  repeats: RawLead[];
+  warnings: string[];
+}
+
+/** Everything that can reject or clean a file, before anything is written. */
+function prepareLeads(csvText: string, mapping: ColumnMapping): PreparedLeads {
   const { headers, rows } = parseCSV(csvText);
-  const rawLeads = mapRowsToLeadsWithHeaders(headers, rows, mapping);
+  const mapped = mapRowsToLeadsWithHeaders(headers, rows, mapping);
+  if (mapped.length === 0) throw new Error('No leads found in the CSV file.');
 
-  if (rawLeads.length === 0) {
-    throw new Error('No leads found in the CSV file.');
-  }
-
-  const warnings = [...validateLeadsForScoring(rawLeads).warnings];
+  const { leads, repeats } = splitRepeatLeads(mapped);
+  const { warnings } = validateLeadsForScoring(leads);
 
   const unreadableDates = countUnreadableDates(headers, rows, mapping);
   if (unreadableDates > 0) {
@@ -43,30 +59,113 @@ export async function processCSVUpload(
         'new today and may rank too high. Use a format like 15/08/2026, and check the Created At column.'
     );
   }
-
-  const { scoredLeads, metrics, warnings: modelWarnings } = scoreLeads(rawLeads);
-  warnings.push(...modelWarnings);
-
-  // Matches the model's target exactly, so the headline rate and the thing the
-  // model predicts can never drift apart again.
-  const conversionRate = rawLeads.filter((l) => l.status === 'won').length / rawLeads.length;
-
-  // Catches any remaining degenerate fit, whatever its cause.
-  if (new Set(scoredLeads.map((l) => l.score_0_100)).size === 1) {
+  if (repeats.length > 0) {
     warnings.push(
-      `Every lead scored ${scoredLeads[0].score_0_100}, meaning the data holds no signal the model can separate. Check your column mapping.`
+      `${repeats.length} repeat ${repeats.length === 1 ? 'enquiry was' : 'enquiries were'} merged by phone number, keeping the newest.`
     );
   }
+  const noPhone = leads.filter((lead) => !phoneKey(lead.phone)).length;
+  if (noPhone > 0) {
+    warnings.push(
+      `${noPhone} of ${leads.length} leads have no usable phone number, so they cannot be called or messaged from here.`
+    );
+  }
+  return { leads, repeats, warnings };
+}
+
+function assertFitsPlan(incoming: number, used: number, planLimit: number): void {
+  if (used + incoming <= planLimit) return;
+  const format = (n: number) => n.toLocaleString('en-IN');
+  throw new Error(
+    `This has ${format(incoming)} leads, which would exceed your plan limit (${format(planLimit)}/month). ` +
+      `You've used ${format(used)} this month. Please upgrade your plan or import fewer leads.`
+  );
+}
+
+function toRawLead(lead: Lead): RawLead {
+  return {
+    lead_id: lead.lead_id ?? '',
+    name: lead.name ?? '',
+    phone: lead.phone ?? '',
+    city: lead.city ?? '',
+    source: lead.source ?? 'other',
+    created_at: lead.created_at_lead ?? lead.created_at,
+    last_contacted_at: lead.last_contacted_at,
+    order_value: lead.order_value,
+    num_orders: lead.num_orders,
+    status: normalizeStatus(lead.status ?? ''),
+  };
+}
+
+/**
+ * Settled leads from the workspace's other uploads. People in `current` are left
+ * out, because the list being ranked already holds their latest status.
+ */
+async function fetchHistory(
+  workspaceId: string,
+  excludeUploadIds: string[],
+  current: RawLead[]
+): Promise<RawLead[]> {
+  const settled: RawLead[] = [];
+  for (let from = 0; from < MAX_HISTORY; from += PAGE_SIZE) {
+    let query = supabase
+      .from('leads')
+      .select('*')
+      .eq('workspace_id', workspaceId)
+      .in('status', RESOLVED_STATUSES);
+    if (excludeUploadIds.length > 0) {
+      query = query.not('upload_id', 'in', `(${excludeUploadIds.join(',')})`);
+    }
+    const { data, error } = await query
+      .order('created_at_lead', { ascending: false })
+      .order('id', { ascending: true })
+      .range(from, from + PAGE_SIZE - 1);
+    if (error) throw new Error(`Could not load your past results: ${error.message}`);
+    settled.push(...(data as Lead[]).map(toRawLead));
+    if (data.length < PAGE_SIZE) break;
+  }
+
+  const seen = new Set(current.map((lead) => phoneKey(lead.phone)).filter(Boolean));
+  return settled.filter((lead) => {
+    const key = phoneKey(lead.phone);
+    if (!key) return true;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+function conversionRateOf(leads: RawLead[]): number {
+  // Matches the model's target exactly, so the headline rate and the thing the
+  // model predicts can never drift apart.
+  return leads.filter((lead) => lead.status === 'won').length / leads.length;
+}
+
+async function insertLeadRows(rows: Record<string, unknown>[]): Promise<void> {
+  for (let i = 0; i < rows.length; i += BATCH_SIZE) {
+    const { error } = await supabase.from('leads').insert(rows.slice(i, i + BATCH_SIZE));
+    if (error) throw new Error(`Failed to save leads: ${error.message}`);
+  }
+}
+
+async function scoreAndSave(
+  workspaceId: string,
+  fileName: string,
+  { leads, repeats, warnings }: PreparedLeads,
+  history: RawLead[]
+): Promise<UploadResult> {
+  const result = scoreLeads(leads, [...repeats, ...history]);
 
   const { data: upload, error: uploadError } = await supabase
     .from('uploads')
     .insert({
       workspace_id: workspaceId,
       file_name: fileName,
-      row_count: rawLeads.length,
+      row_count: leads.length,
       status: 'completed',
-      model_auc: metrics.auc,
-      conversion_rate: conversionRate,
+      // Null marks a list that is not based on past results; see isPredictive.
+      model_auc: result.predictive ? result.metrics.auc : null,
+      conversion_rate: conversionRateOf(leads),
     })
     .select()
     .single();
@@ -75,42 +174,99 @@ export async function processCSVUpload(
     throw new Error('Failed to create upload record.');
   }
 
-  const leadRows = scoredLeads.map((lead) => ({
-    upload_id: upload.id,
-    workspace_id: workspaceId,
-    lead_id: lead.lead_id,
-    name: lead.name,
-    phone: lead.phone,
-    city: lead.city || null,
-    source: lead.source,
-    created_at_lead: lead.created_at,
-    last_contacted_at: lead.last_contacted_at,
-    order_value: lead.order_value,
-    num_orders: lead.num_orders,
-    status: lead.status,
-    conversion_probability: lead.conversion_probability,
-    score_0_100: lead.score_0_100,
-    priority: lead.priority,
-    suggested_action: lead.suggested_action,
-  }));
-
-  const BATCH_SIZE = 500;
-  for (let i = 0; i < leadRows.length; i += BATCH_SIZE) {
-    const batch = leadRows.slice(i, i + BATCH_SIZE);
-    const { error } = await supabase.from('leads').insert(batch);
-    if (error) {
-      // Otherwise the upload row survives as 'completed' with a row_count that
-      // getMonthlyLeadCount keeps charging against the plan limit.
-      await supabase.from('uploads').delete().eq('id', upload.id);
-      throw new Error(`Failed to save leads: ${error.message}`);
-    }
+  try {
+    await insertLeadRows(
+      result.scoredLeads.map((lead) => ({
+        upload_id: upload.id,
+        workspace_id: workspaceId,
+        lead_id: lead.lead_id,
+        name: lead.name,
+        phone: lead.phone,
+        city: lead.city || null,
+        source: lead.source,
+        created_at_lead: lead.created_at,
+        last_contacted_at: lead.last_contacted_at,
+        order_value: lead.order_value,
+        num_orders: lead.num_orders,
+        status: lead.status,
+        imported_status: lead.imported_status ?? lead.status,
+        snoozed_until: lead.snoozed_until ?? null,
+        conversion_probability: lead.conversion_probability,
+        score_0_100: lead.score_0_100,
+        priority: lead.priority,
+        suggested_action: lead.suggested_action,
+        score_reason: lead.score_reason,
+      }))
+    );
+  } catch (err) {
+    // Otherwise the upload row survives as 'completed' with only some of its leads.
+    await supabase.from('uploads').delete().eq('id', upload.id);
+    throw err;
   }
 
   return {
-    upload: upload as Upload,
-    metrics,
-    leadCount: rawLeads.length,
-    warnings,
+    metrics: result.metrics,
+    predictive: result.predictive,
+    leadCount: leads.length,
+    warnings: [...warnings, ...result.warnings],
+  };
+}
+
+export async function processCSVUpload(
+  workspaceId: string,
+  fileName: string,
+  csvText: string,
+  mapping: ColumnMapping,
+  planLimit: number
+): Promise<UploadResult> {
+  const prepared = prepareLeads(csvText, mapping);
+  assertFitsPlan(prepared.leads.length, await getMonthlyLeadCount(workspaceId), planLimit);
+  const history = await fetchHistory(workspaceId, [], prepared.leads);
+  return scoreAndSave(workspaceId, fileName, prepared, history);
+}
+
+/**
+ * Ranks an existing list again using the results marked since it was uploaded.
+ * Only the scoring columns change.
+ */
+export async function rerankUpload(workspaceId: string, uploadId: string): Promise<UploadResult> {
+  const leads = await fetchLeads(workspaceId, uploadId);
+  if (leads.length === 0) throw new Error('This list has no leads to rank.');
+
+  const raw = leads.map(toRawLead);
+  const result = scoreLeads(raw, await fetchHistory(workspaceId, [uploadId], raw));
+
+  // An upsert on existing ids is a bulk update. upload_id and workspace_id are
+  // repeated because the row must be valid as an insert too.
+  const rows = result.scoredLeads.map((scored, i) => ({
+    id: leads[i].id,
+    upload_id: leads[i].upload_id,
+    workspace_id: leads[i].workspace_id,
+    conversion_probability: scored.conversion_probability,
+    score_0_100: scored.score_0_100,
+    priority: scored.priority,
+    suggested_action: scored.suggested_action,
+    score_reason: scored.score_reason,
+  }));
+  for (let i = 0; i < rows.length; i += BATCH_SIZE) {
+    const { error } = await supabase.from('leads').upsert(rows.slice(i, i + BATCH_SIZE));
+    if (error) throw new Error(`Could not update the ranking: ${error.message}`);
+  }
+
+  const { error } = await supabase
+    .from('uploads')
+    .update({
+      model_auc: result.predictive ? result.metrics.auc : null,
+      conversion_rate: conversionRateOf(raw),
+    })
+    .eq('id', uploadId);
+  if (error) throw new Error(`Could not update the ranking: ${error.message}`);
+
+  return {
+    metrics: result.metrics,
+    predictive: result.predictive,
+    leadCount: leads.length,
+    warnings: result.warnings,
   };
 }
 
@@ -129,9 +285,6 @@ export async function fetchLeads(
   workspaceId: string,
   uploadId?: string
 ): Promise<Lead[]> {
-  // Supabase returns at most 1,000 rows per request by default, so larger
-  // uploads have to be read in pages or the rest silently goes missing.
-  const PAGE_SIZE = 1000;
   const leads: Lead[] = [];
 
   for (;;) {
@@ -172,21 +325,44 @@ export async function deleteUpload(uploadId: string): Promise<void> {
   if (error) throw error;
 }
 
-async function fetchSheetSyncUploadIds(workspaceId: string): Promise<string[]> {
-  const { data, error } = await supabase
-    .from('uploads')
-    .select('id, file_name')
-    .eq('workspace_id', workspaceId);
+/**
+ * Carries calls, results and snoozes over to the re-imported Sheet, matched by
+ * phone number. A status edited in the Sheet since the last sync wins; otherwise
+ * the one set in the app does.
+ */
+export function mergeOutreach(incoming: RawLead[], previous: Lead[]): RawLead[] {
+  const byPhone = new Map<string, Lead>();
+  for (const lead of previous) {
+    const key = phoneKey(lead.phone);
+    if (key) byPhone.set(key, lead);
+  }
 
-  if (error) throw error;
+  return incoming.map((lead) => {
+    const before = byPhone.get(phoneKey(lead.phone) ?? '');
+    if (!before) return lead;
 
-  return (data ?? []).filter((u) => isSheetSyncUploadName(u.file_name)).map((u) => u.id);
+    const contacted = [lead.last_contacted_at, before.last_contacted_at]
+      .filter((value): value is string => Boolean(value))
+      .sort((a, b) => Date.parse(a) - Date.parse(b));
+    // Rows synced before imported_status existed: trust the app only if it was used.
+    const usedInApp = Boolean(before.last_contacted_at || before.snoozed_until);
+    const sheetUnchanged =
+      before.imported_status === null ? usedInApp : before.imported_status === lead.status;
+
+    return {
+      ...lead,
+      imported_status: lead.status,
+      status: sheetUnchanged ? before.status ?? lead.status : lead.status,
+      last_contacted_at: contacted[contacted.length - 1] ?? null,
+      snoozed_until: sheetUnchanged ? before.snoozed_until : null,
+    };
+  });
 }
 
 /**
  * Swaps the previous Sheet sync for new rows. Everything that can reject the new
- * Sheet is checked before the old list is deleted, so a bad Sheet or a full plan
- * leaves the current call list in place.
+ * Sheet is checked before the old list is deleted, and the old list is put back
+ * if saving fails, so a sync never costs the user their call list.
  */
 export async function replaceSheetSyncUpload(
   workspaceId: string,
@@ -194,26 +370,37 @@ export async function replaceSheetSyncUpload(
   mapping: ColumnMapping,
   planLimit: number
 ): Promise<UploadResult> {
-  const { rows } = parseCSV(csvText);
-  if (rows.length === 0) {
-    throw new Error('The Sheet has a header row but no lead rows yet.');
-  }
+  const prepared = prepareLeads(csvText, mapping);
 
-  const previousIds = await fetchSheetSyncUploadIds(workspaceId);
+  const previous = (await fetchUploads(workspaceId)).filter((u) => isSheetSyncUploadName(u.file_name));
+  const previousIds = previous.map((upload) => upload.id);
   // The rows about to be replaced free up their share of the plan limit.
-  const usedByOthers = await getMonthlyLeadCount(workspaceId, previousIds);
-  if (usedByOthers + rows.length > planLimit) {
-    throw new Error(
-      `This Sheet has ${rows.length.toLocaleString('en-IN')} rows, which would exceed your plan limit (${planLimit.toLocaleString('en-IN')}/month). Your other uploads have used ${usedByOthers.toLocaleString('en-IN')} this month.`
-    );
-  }
+  assertFitsPlan(
+    prepared.leads.length,
+    await getMonthlyLeadCount(workspaceId, previousIds),
+    planLimit
+  );
 
-  for (const id of previousIds) {
-    await deleteUpload(id);
-  }
+  const previousLeads: Lead[] = [];
+  for (const id of previousIds) previousLeads.push(...(await fetchLeads(workspaceId, id)));
+  prepared.leads = mergeOutreach(prepared.leads, previousLeads);
+  const history = await fetchHistory(workspaceId, previousIds, prepared.leads);
+
+  for (const id of previousIds) await deleteUpload(id);
 
   const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ');
-  return processCSVUpload(workspaceId, `${SHEET_SYNC_FILE_PREFIX} ${stamp}.csv`, csvText, mapping);
+  try {
+    return await scoreAndSave(
+      workspaceId,
+      `${SHEET_SYNC_FILE_PREFIX} ${stamp}.csv`,
+      prepared,
+      history
+    );
+  } catch (err) {
+    const { error } = await supabase.from('uploads').insert(previous);
+    if (!error) await insertLeadRows(previousLeads.map((lead) => ({ ...lead })));
+    throw err;
+  }
 }
 
 export async function fetchSheetCsvViaProxy(exportUrl: string): Promise<string> {
@@ -333,11 +520,15 @@ export function exportLeadsToCSV(leads: Lead[]): string {
     'score_0_100',
     'priority',
     'suggested_action',
+    'score_reason',
     'conversion_probability',
   ];
 
   const escapeVal = (v: unknown): string => {
-    const s = String(v ?? '');
+    let s = String(v ?? '');
+    // Excel runs a cell that starts like a formula. Phone numbers such as +91…
+    // also start with a sign, so those are left alone.
+    if (/^[=@]|^[+-](?!\d)/.test(s)) s = `'${s}`;
     if (s.includes(',') || s.includes('"') || s.includes('\n')) {
       return `"${s.replace(/"/g, '""')}"`;
     }
@@ -356,6 +547,7 @@ export function exportLeadsToCSV(leads: Lead[]): string {
       escapeVal(l.score_0_100),
       escapeVal(l.priority),
       escapeVal(l.suggested_action),
+      escapeVal(l.score_reason),
       escapeVal(l.conversion_probability?.toFixed(4)),
     ].join(',')
   );

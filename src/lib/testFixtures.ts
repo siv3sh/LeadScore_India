@@ -78,7 +78,8 @@ export function csvWithStatuses(statuses: string[]): string {
     return [
       `L${i + 1}`,
       `Lead ${i + 1}`,
-      '9876543210',
+      // Unique, because rows sharing a number are merged on import.
+      String(9876500000 + i),
       'Mumbai',
       i % 2 === 0 ? 'fb' : 'referral',
       `2026-09-${day}T09:00:00.000Z`,

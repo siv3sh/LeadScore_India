@@ -20,8 +20,44 @@ function isAllowedGoogleHost(hostname: string): boolean {
   return (
     hostname === 'docs.google.com' ||
     hostname === 'spreadsheets.google.com' ||
-    hostname.endsWith('.google.com')
+    // Where Google redirects a Sheet's CSV download.
+    hostname.endsWith('.googleusercontent.com')
   );
+}
+
+/** Same ceiling as a file upload (MAX_UPLOAD_BYTES in src/lib/spreadsheet.ts). */
+const MAX_SHEET_BYTES = 10 * 1024 * 1024;
+const MAX_REDIRECTS = 4;
+
+/** Follows redirects by hand so every hop is held to the Google-only rule. */
+async function fetchFromGoogle(start: URL): Promise<Response> {
+  let url = start;
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    if (url.protocol !== 'https:' || !isAllowedGoogleHost(url.hostname)) break;
+    const response = await fetch(url, {
+      redirect: 'manual',
+      headers: { Accept: 'text/csv,text/plain,*/*' },
+      signal: AbortSignal.timeout(20_000),
+    });
+    const location = response.headers.get('location');
+    if (response.status < 300 || response.status >= 400 || !location) return response;
+    await response.body?.cancel();
+    url = new URL(location, url);
+  }
+  // Private Sheets redirect to accounts.google.com, which ends up here.
+  return new Response(null, { status: 403 });
+}
+
+async function readLimited(response: Response): Promise<string | null> {
+  const decoder = new TextDecoder();
+  let text = '';
+  let size = 0;
+  for await (const chunk of response.body ?? []) {
+    size += chunk.byteLength;
+    if (size > MAX_SHEET_BYTES) return null;
+    text += decoder.decode(chunk, { stream: true });
+  }
+  return text + decoder.decode();
 }
 
 Deno.serve(async (req: Request) => {
@@ -62,10 +98,7 @@ Deno.serve(async (req: Request) => {
       return json({ error: 'URL must be a Sheets CSV export or published CSV link' }, 400);
     }
 
-    const sheetRes = await fetch(exportUrl, {
-      redirect: 'follow',
-      headers: { Accept: 'text/csv,text/plain,*/*' },
-    });
+    const sheetRes = await fetchFromGoogle(parsed);
 
     if (!sheetRes.ok) {
       return json(
@@ -78,14 +111,17 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    const csvText = await sheetRes.text();
+    const csvText = await readLimited(sheetRes);
+    if (csvText === null) {
+      return json({ error: 'That Sheet is over 10 MB. Split it into smaller Sheets.' }, 413);
+    }
     if (!csvText.trim()) {
       return json({ error: 'The Sheet downloaded empty.' }, 502);
     }
 
     // Google sometimes returns an HTML login/interstitial page instead of CSV.
     const head = csvText.slice(0, 200).toLowerCase();
-    if (head.includes('<!DOCTYPE html') || head.includes('<html')) {
+    if (head.includes('<!doctype html') || head.includes('<html')) {
       return json(
         {
           error:
@@ -97,6 +133,7 @@ Deno.serve(async (req: Request) => {
 
     return json({ csv_text: csvText }, 200);
   } catch (err) {
-    return json({ error: err instanceof Error ? err.message : 'Unexpected error' }, 500);
+    console.error('fetch-sheet-csv failed:', err instanceof Error ? err.message : err);
+    return json({ error: 'Could not reach Google Sheets. Please try again.' }, 500);
   }
 });

@@ -221,8 +221,7 @@ export default function AdminPage() {
                 <tbody className="divide-y divide-slate-100">
                   {visible.map((row) => {
                     const overLimit = row.leadsThisMonth > row.leadLimit;
-                    // Free plans expire on trial_ends_at, which is enforced;
-                    // paid plans only record current_period_end.
+                    // Both are enforced in the database; paid plans get 3 days' grace.
                     const expiry = row.plan === 'free' ? row.trialEndsAt : row.periodEndsAt;
                     return (
                       <tr key={row.userId} className="hover:bg-slate-50/60">

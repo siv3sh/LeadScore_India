@@ -9,6 +9,7 @@ import {
   profileInitials,
   validateAvatarFile,
 } from '@/lib/avatar';
+import { COMPANY } from '@/lib/company';
 import { supabase } from '@/lib/supabase';
 import { formatTrialEnd, getTrialState } from '@/lib/trial';
 import { getPlan, type SubStatus } from '@/types';
@@ -178,7 +179,7 @@ export default function ProfileModal({
         return (
           <div>
             <p className="text-xs text-slate-500 mb-3">
-              All prices in INR, inclusive of GST. Pay via Razorpay — UPI, cards and netbanking.
+              All prices in INR{COMPANY.gstin ? ', inclusive of GST' : ''}. Pay via Razorpay — UPI, cards and netbanking.
             </p>
             <PricingModal />
           </div>

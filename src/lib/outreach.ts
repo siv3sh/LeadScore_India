@@ -1,7 +1,7 @@
 import type { Lead } from '@/types';
 
 export type OutreachLang = 'en' | 'hi' | 'ml';
-export type WaTemplateId = 'follow_up' | 'missed_call' | 'soft_nudge';
+export type WaTemplateId = 'follow_up' | 'missed_call' | 'soft_nudge' | 'custom';
 
 const LANG_STORAGE_KEY = 'leadscore_ui_lang';
 
@@ -104,6 +104,10 @@ export const WA_TEMPLATE_OPTIONS: {
       id: 'soft_nudge',
       labels: { en: 'Soft nudge', hi: 'नरम रिमाइंडर', ml: 'സോഫ്റ്റ് റിമൈൻഡർ' },
     },
+    {
+      id: 'custom',
+      labels: { en: 'My message', hi: 'मेरा मैसेज', ml: 'എന്റെ മെസേജ്' },
+    },
   ];
 
 export function waTemplateLabel(id: WaTemplateId, lang: OutreachLang): string {
@@ -120,26 +124,54 @@ export function leadsWithOutreachLogged(leads: Lead[]): Lead[] {
   });
 }
 
-function who(name: string | null): string {
-  return name?.trim() || 'there';
+const CUSTOM_MESSAGE_PREFIX = 'leadscore.waMessage.';
+export const CUSTOM_MESSAGE_MAX_LEN = 500;
+export const DEFAULT_CUSTOM_MESSAGE =
+  'Hi {name}, this is {business}. Are you still interested? Reply here and I will help.';
+
+export function loadCustomMessage(userId: string): string {
+  try {
+    return localStorage.getItem(CUSTOM_MESSAGE_PREFIX + userId) || DEFAULT_CUSTOM_MESSAGE;
+  } catch {
+    return DEFAULT_CUSTOM_MESSAGE;
+  }
 }
 
-/** Prefill text for wa.me — English / Hindi / Malayalam templates. */
+export function saveCustomMessage(userId: string, message: string): void {
+  try {
+    localStorage.setItem(CUSTOM_MESSAGE_PREFIX + userId, message);
+  } catch {
+    // private mode / blocked storage
+  }
+}
+
+function who(name: string | null): string {
+  const trimmed = name?.trim();
+  // 'Unknown' is what an import stores when the row had no name.
+  return !trimmed || trimmed === 'Unknown' ? 'there' : trimmed;
+}
+
+/** Prefill text for wa.me — English / Hindi / Malayalam templates, or the user's own. */
 export function whatsappTemplateMessage(
   template: WaTemplateId,
   lang: OutreachLang,
-  name: string | null
+  name: string | null,
+  business: string,
+  customMessage = DEFAULT_CUSTOM_MESSAGE
 ): string {
   const w = who(name);
   switch (template) {
+    case 'custom':
+      // Functions, because a plain replacement string would treat $& specially.
+      return customMessage.replace(/\{name\}/gi, () => w).replace(/\{business\}/gi, () => business);
     case 'follow_up':
       switch (lang) {
         case 'hi':
-          return `नमस्ते ${w}, हमारी टीम से एक छोटा फॉलो-अप है। बात करने का अच्छा समय कब रहेगा?`;
+          return `नमस्ते ${w}, यह ${business} की ओर से एक छोटा फॉलो-अप है। बात करने का अच्छा समय कब रहेगा?`;
         case 'ml':
-          return `ഹായ് ${w}, ഞങ്ങളുടെ ടീമിൽ നിന്നുള്ള ഒരു ചെറിയ ഫോളോ-അപ്പ്. സംസാരിക്കാൻ നല്ല സമയം എപ്പോഴാണ്?`;
+          return `ഹായ് ${w}, ഇത് ${business}. ഒരു ചെറിയ ഫോളോ-അപ്പ് ആണ്. സംസാരിക്കാൻ നല്ല സമയം എപ്പോഴാണ്?`;
         case 'en':
-          return `Hi ${w}, this is a quick follow-up from our team. When would be a good time to talk?`;
+          return `Hi ${w}, this is a quick follow-up from ${business}. When would be a good time to talk?`;
         default: {
           const _exhaustive: never = lang;
           return _exhaustive;
@@ -148,11 +180,11 @@ export function whatsappTemplateMessage(
     case 'missed_call':
       switch (lang) {
         case 'hi':
-          return `नमस्ते ${w}, हमने कॉल किया था लेकिन बात नहीं हो पाई। अब बात कर सकते हैं क्या?`;
+          return `नमस्ते ${w}, यह ${business} है। हमने कॉल किया था लेकिन बात नहीं हो पाई। अब बात कर सकते हैं क्या?`;
         case 'ml':
-          return `ഹായ് ${w}, ഞങ്ങൾ കോൾ ചെയ്തിരുന്നു, പക്ഷേ ബന്ധപ്പെടാൻ കഴിഞ്ഞില്ല. ഇപ്പോൾ സംസാരിക്കാമോ?`;
+          return `ഹായ് ${w}, ഇത് ${business}. ഞങ്ങൾ കോൾ ചെയ്തിരുന്നു, പക്ഷേ ബന്ധപ്പെടാൻ കഴിഞ്ഞില്ല. ഇപ്പോൾ സംസാരിക്കാമോ?`;
         case 'en':
-          return `Hi ${w}, we tried calling but couldn't reach you. Is now a good time for a quick chat?`;
+          return `Hi ${w}, this is ${business}. We tried calling but couldn't reach you. Is now a good time for a quick chat?`;
         default: {
           const _exhaustive: never = lang;
           return _exhaustive;
@@ -161,11 +193,11 @@ export function whatsappTemplateMessage(
     case 'soft_nudge':
       switch (lang) {
         case 'hi':
-          return `नमस्ते ${w}, सिर्फ याद दिलाने के लिए — क्या आप अभी भी दिलचस्पी रखते हैं? एक छोटे जवाब से मदद होगी।`;
+          return `नमस्ते ${w}, यह ${business} है। सिर्फ याद दिलाने के लिए — क्या आप अभी भी दिलचस्पी रखते हैं? एक छोटे जवाब से मदद होगी।`;
         case 'ml':
-          return `ഹായ് ${w}, ഒരു ഓർമ്മപ്പെടുത്തൽ മാത്രം — നിങ്ങൾക്ക് ഇപ്പോഴും താൽപ്പര്യമുണ്ടോ? ഒരു ചെറിയ മറുപടി മതി.`;
+          return `ഹായ് ${w}, ഇത് ${business}. ഒരു ഓർമ്മപ്പെടുത്തൽ മാത്രം — നിങ്ങൾക്ക് ഇപ്പോഴും താൽപ്പര്യമുണ്ടോ? ഒരു ചെറിയ മറുപടി മതി.`;
         case 'en':
-          return `Hi ${w}, just checking in — are you still interested? A short reply helps us help you faster.`;
+          return `Hi ${w}, this is ${business}, just checking in — are you still interested? A short reply helps us help you faster.`;
         default: {
           const _exhaustive: never = lang;
           return _exhaustive;

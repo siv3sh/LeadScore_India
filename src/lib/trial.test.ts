@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PlanType, Subscription } from '@/types';
-import { TRIAL_DAYS, formatTrialEnd, getTrialState } from './trial';
+import { TRIAL_DAYS, formatTrialEnd, getPaidPlanState, getTrialState } from './trial';
 
 const NOW = '2026-09-17T12:00:00.000Z';
 
@@ -97,5 +97,23 @@ describe('getTrialState', () => {
 describe('formatTrialEnd', () => {
   it('formats the end date for an Indian audience', () => {
     expect(formatTrialEnd(new Date('2026-10-01T12:00:00.000Z'))).toBe('1 Oct 2026');
+  });
+});
+
+describe('getPaidPlanState', () => {
+  const paid = (days: number, plan = 'growth') =>
+    getPaidPlanState({
+      plan,
+      current_period_end: new Date(Date.now() + days * 86400000).toISOString(),
+    } as Subscription);
+
+  it('stays quiet until a week before the end, then reminds, then reports the end', () => {
+    expect(paid(20)).toMatchObject({ ended: false, renewSoon: false });
+    expect(paid(5)).toMatchObject({ ended: false, renewSoon: true });
+    expect(paid(-1)).toMatchObject({ ended: true, renewSoon: true });
+  });
+
+  it('never applies to the free plan', () => {
+    expect(paid(-1, 'free')).toEqual({ endsAt: null, ended: false, renewSoon: false });
   });
 });

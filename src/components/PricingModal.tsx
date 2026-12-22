@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { AlertCircle, Check, Loader2 } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
+import { COMPANY } from '@/lib/company';
 import { supabase } from '@/lib/supabase';
-import { getTrialState, TRIAL_DAYS } from '@/lib/trial';
+import { formatTrialEnd, getPaidPlanState, getTrialState, TRIAL_DAYS } from '@/lib/trial';
 import { PLANS, getPlan, type PlanType } from '@/types';
 
 /**
@@ -16,6 +17,7 @@ export default function PricingModal() {
 
   const currentPlan = getPlan(subscription?.plan ?? 'free');
   const trial = getTrialState(subscription);
+  const paidPlan = getPaidPlanState(subscription);
 
   /** The free card shows the caller's own trial state when they are on it. */
   function freePlanCaption(): string {
@@ -41,7 +43,7 @@ export default function PricingModal() {
     return token;
   }
 
-  async function verifyPayment(paymentId: string, planId: PlanType) {
+  async function verifyPayment(paymentId: string) {
     if (!workspace) return;
     try {
       const response = await fetch(
@@ -54,7 +56,6 @@ export default function PricingModal() {
           },
           body: JSON.stringify({
             payment_id: paymentId,
-            plan_id: planId,
             workspace_id: workspace.id,
           }),
         }
@@ -70,7 +71,11 @@ export default function PricingModal() {
       await refreshWorkspace();
       setLoading(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Payment verification failed');
+      const reason = err instanceof Error ? err.message : 'Payment verification failed';
+      // The money may already have left their account, so give them something to quote.
+      setError(
+        `${reason} Do not pay again. If your plan is not active in a few minutes, email ${COMPANY.supportEmail} with payment ID ${paymentId}.`
+      );
       setLoading(null);
     }
   }
@@ -94,7 +99,6 @@ export default function PricingModal() {
           body: JSON.stringify({
             plan_id: planId,
             workspace_id: workspace.id,
-            workspace_name: workspace.name,
           }),
         }
       );
@@ -113,13 +117,13 @@ export default function PricingModal() {
         key: key_id,
         order_id,
         name: 'LeadScore',
-        description: `${plan.name} Plan — ₹${plan.price.toLocaleString('en-IN')}/month`,
+        description: `${plan.name} Plan — ₹${plan.price.toLocaleString('en-IN')} for 30 days`,
         // Server-derived, so the sheet can never show a different price to the
         // one the order was created for.
         amount,
         currency: 'INR',
         handler: (response: { razorpay_payment_id: string }) => {
-          void verifyPayment(response.razorpay_payment_id, planId);
+          void verifyPayment(response.razorpay_payment_id);
         },
         prefill: { name: workspace.name },
         theme: { color: '#2563EB' },
@@ -169,7 +173,11 @@ export default function PricingModal() {
 
               <p className="text-xl font-bold text-slate-900">₹{plan.price.toLocaleString('en-IN')}</p>
               <p className="text-xs text-slate-400 mb-3">
-                {plan.price === 0 ? freePlanCaption() : 'per month'}
+                {plan.price === 0
+                  ? freePlanCaption()
+                  : isCurrent && paidPlan.endsAt
+                    ? `${paidPlan.ended ? 'ended' : 'active until'} ${formatTrialEnd(paidPlan.endsAt)}`
+                    : 'for 30 days'}
               </p>
 
               <div className="text-xs text-slate-600 bg-slate-100 rounded-md px-2.5 py-1.5 mb-3 text-center">
@@ -187,16 +195,20 @@ export default function PricingModal() {
 
               <button
                 onClick={() => handleSubscribe(plan.id)}
-                disabled={isCurrent || plan.id === 'free' || loading !== null}
-                className={`w-full py-2 rounded-lg text-sm font-medium transition flex items-center justify-center gap-2 ${isCurrent
-                    ? 'bg-slate-100 text-slate-400 cursor-default'
-                    : plan.id === 'free'
-                      ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
-                      : 'bg-slate-900 text-white hover:bg-slate-800 disabled:opacity-60'
+                disabled={plan.id === 'free' || loading !== null}
+                className={`w-full py-2 rounded-lg text-sm font-medium transition flex items-center justify-center gap-2 ${plan.id === 'free'
+                    ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
+                    : 'bg-slate-900 text-white hover:bg-slate-800 disabled:opacity-60'
                   }`}
               >
                 {loading === plan.id && <Loader2 className="w-4 h-4 animate-spin" />}
-                {isCurrent ? 'Current plan' : plan.id === 'free' ? 'Included' : 'Choose plan'}
+                {plan.id === 'free'
+                  ? isCurrent
+                    ? 'Current plan'
+                    : 'Included'
+                  : isCurrent
+                    ? 'Renew for 30 days'
+                    : 'Choose plan'}
               </button>
             </div>
           );

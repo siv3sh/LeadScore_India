@@ -57,8 +57,8 @@ For Razorpay (configured as edge function secrets, not in `.env`):
 |--------|------|-------------|
 | `name` | string | Lead/customer name |
 | `phone` | string | Phone number |
-| `source` | string | Lead source: fb, ig, google, referral, walkin, other |
-| `created_at` | timestamp | When the lead was created |
+| `source` | string | Facebook, Instagram, Google, Referral, Walk-in, WhatsApp, Website, Justdial, IndiaMART or other |
+| `created_at` | date | When the lead came in. 15/08/2026 is read day-first |
 | `order_value` | float | Total order value (can be 0) |
 | `num_orders` | int | Number of orders placed |
 | `status` | string | Outcome: converted / not converted / no response / open (CSV: `won`, `lost`, `no_response`, `unknown`) |
@@ -73,11 +73,13 @@ You can download a sample CSV template from the upload modal.
 
 ## Scoring Logic
 
-- **Target**: converted = 1 when status is converted (`won` in CSV); otherwise 0 for settled non-converted outcomes
-- **Features**: days since lead created, days since last contact, num_orders, order_value, hour of day, day of week, source (one-hot encoded), num contacts
-- **Model**: Logistic regression with 200 epochs of gradient descent, 80/20 train/test split
-- **AUC** is computed and displayed as a model quality metric
-- **Priority**: High (71-100), Medium (41-70), Low (0-40)
+- **Past results**: every settled lead (converted, not converted, no response) in the file and in the workspace's earlier uploads
+- **Model**: logistic regression on source, weekday and time, anchored to a starting belief that referrals and walk-ins convert better. The anchor counts for about 15 past leads, so real results soon outweigh it
+- **Lead age** adjusts open leads by a fixed amount and is never learned: settled leads are always older than the ones being ranked
+- **Order value, order count and last contact** are never used: they are recorded because a lead converted
+- **Too few results** (under 10, or under 2 of either outcome): ranked by source and age, and no prediction is shown
+- **Priority**: among open leads, the top 20% are High and the next 30% Medium
+- **Update ranking** scores a list again using the results marked in the app
 
 ## Subscription Plans
 
@@ -88,14 +90,19 @@ You can download a sample CSV template from the upload modal.
 | Growth | ₹4,999/mo | 10,000/month |
 | Pro | ₹6,999/mo | 50,000/month |
 
+Each payment covers 30 days. New leads are refused 3 days after a plan ends; existing leads stay usable.
+
 ## Deployment
 
-### Deploy to Vercel / Netlify / Render
+Deploy in this order. The app writes columns that the migration adds.
 
-1. Build the project: `npm run build`
-2. Deploy the `dist/` folder
-3. Set environment variables (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`)
-4. Edge functions are already deployed to Supabase — no additional hosting needed
+1. **Database**: `supabase db push`, or run any new file in `supabase/migrations/` in the SQL editor
+2. **Functions**: `supabase functions deploy`
+3. **Payment webhook**: in Razorpay, add a webhook for `payment.captured` pointing to
+   `https://<project>.supabase.co/functions/v1/razorpay-webhook`, then
+   `supabase secrets set RAZORPAY_WEBHOOK_SECRET=<the same secret>`
+4. **App**: merge to `main`; Vercel builds it
+5. **Email**: set up custom SMTP in Supabase Auth, or sign-up and password-reset emails may not reach customers
 
 ### Architecture
 
@@ -112,12 +119,15 @@ src/
   pages/
     AuthPage.tsx    — Sign in / sign up
     Dashboard.tsx   — Main dashboard with upload, table, filters
-    PlansPage.tsx   — Subscription plans and Razorpay checkout
+    AdminPage.tsx   — Accounts and manual plan changes
   types/
     index.ts        — Shared types and plan definitions
 
 supabase/
   functions/
+    _shared/razorpay.ts — Payment rules shared by the functions below
     razorpay-checkout/  — Creates Razorpay order
-    razorpay-verify/    — Verifies payment, activates subscription
+    razorpay-verify/    — Activates the plan from the browser after payment
+    razorpay-webhook/   — Activates it from Razorpay if the browser closed
+    fetch-sheet-csv/    — Downloads a shared Google Sheet
 ```

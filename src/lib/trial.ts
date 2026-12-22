@@ -37,6 +37,28 @@ export function getTrialState(subscription: Subscription | null): TrialState {
   return { active: true, expired: false, daysLeft: Math.ceil(remaining / DAY_MS), endsAt };
 }
 
+/** Must match the grace interval in 20261222160000_production_hardening.sql. */
+export const RENEWAL_GRACE_DAYS = 3;
+/** How early the dashboard starts asking for a renewal. */
+const RENEWAL_NOTICE_DAYS = 7;
+
+export interface PaidPlanState {
+  endsAt: Date | null;
+  /** Past its end date. New leads are refused once the grace days are over too. */
+  ended: boolean;
+  /** Close enough to the end, or past it, to show a reminder. */
+  renewSoon: boolean;
+}
+
+export function getPaidPlanState(subscription: Subscription | null): PaidPlanState {
+  const endsAt = subscription?.current_period_end ? new Date(subscription.current_period_end) : null;
+  if (!subscription || subscription.plan === 'free' || !endsAt || isNaN(endsAt.getTime())) {
+    return { endsAt: null, ended: false, renewSoon: false };
+  }
+  const remaining = endsAt.getTime() - Date.now();
+  return { endsAt, ended: remaining <= 0, renewSoon: remaining <= RENEWAL_NOTICE_DAYS * DAY_MS };
+}
+
 export function formatTrialEnd(endsAt: Date): string {
   return endsAt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 }

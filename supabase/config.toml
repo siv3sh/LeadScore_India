@@ -3,3 +3,7 @@ verify_jwt = true
 
 [functions.razorpay-verify]
 verify_jwt = true
+
+# Razorpay cannot send a Supabase token; the function checks its signature instead.
+[functions.razorpay-webhook]
+verify_jwt = false

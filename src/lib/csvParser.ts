@@ -9,6 +9,9 @@ export interface RawLead {
   order_value: number;
   num_orders: number;
   status: string;
+  /** Status as the file had it, when a sync has since replaced `status`. */
+  imported_status?: string;
+  snoozed_until?: string | null;
 }
 
 export const REQUIRED_COLUMNS = [
@@ -26,7 +29,18 @@ export const OPTIONAL_COLUMNS = ['lead_id', 'city', 'last_contacted_at'] as cons
 export const ALL_COLUMNS = [...OPTIONAL_COLUMNS, ...REQUIRED_COLUMNS] as const;
 
 // The only source values the model one-hot encodes. Anything else scores as all-zero.
-export const SOURCES = ['fb', 'ig', 'google', 'referral', 'walkin', 'other'];
+export const SOURCES = [
+  'fb',
+  'ig',
+  'google',
+  'referral',
+  'walkin',
+  'whatsapp',
+  'website',
+  'justdial',
+  'indiamart',
+  'other',
+];
 
 // Statuses that represent a settled outcome and can therefore be trained on.
 // Kept in sync with RESOLVED_STATUSES in ml.ts.
@@ -92,6 +106,14 @@ const SOURCE_ALIASES: Record<string, string> = {
   reference: 'referral',
   friendreferral: 'referral',
   walkin: 'walkin',
+  wa: 'whatsapp',
+  whatsapp: 'whatsapp',
+  website: 'website',
+  web: 'website',
+  site: 'website',
+  justdial: 'justdial',
+  jd: 'justdial',
+  indiamart: 'indiamart',
 };
 
 /** Unknown sources are kept as typed, so the upload can warn about them. */
@@ -165,14 +187,56 @@ function detectDelimiter(headerLine: string): ',' | '\t' {
   return tabs > commas ? '\t' : ',';
 }
 
+/**
+ * Splits the whole text at once, so a quoted cell may contain line breaks (long
+ * notes often do). Returns null when a quote is never closed: read this way, one
+ * stray quote would swallow every lead after it.
+ */
+function parseQuotedText(text: string, delimiter: ',' | '\t'): string[][] | null {
+  const records: string[][] = [];
+  let record: string[] = [];
+  let cell = '';
+  let inQuotes = false;
+
+  const endCell = () => {
+    record.push(cell.trim());
+    cell = '';
+  };
+  const endRecord = () => {
+    endCell();
+    if (record.some((value) => value !== '')) records.push(record);
+    record = [];
+  };
+
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+    if (inQuotes) {
+      if (char !== '"') cell += char === '\n' || char === '\r' ? ' ' : char;
+      else if (text[i + 1] === '"') {
+        cell += '"';
+        i++;
+      } else inQuotes = false;
+    } else if (char === '"' && cell.trim() === '') {
+      cell = '';
+      inQuotes = true;
+    } else if (char === delimiter) endCell();
+    else if (char === '\n') endRecord();
+    else cell += char;
+  }
+  endRecord();
+  return inQuotes ? null : records;
+}
+
 export function parseCSV(text: string): { headers: string[]; rows: string[][] } {
   const lines = text.trim().split(/\r?\n/).filter((l) => l.trim().length > 0);
   if (lines.length === 0) throw new Error('CSV file is empty');
 
   const delimiter = detectDelimiter(lines[0]);
-  const headers = parseDelimitedLine(lines[0], delimiter).map((h) => h.toLowerCase().trim());
-  const rows = lines.slice(1).map((line) => parseDelimitedLine(line, delimiter));
-  return { headers, rows };
+  const records =
+    parseQuotedText(text.trim(), delimiter) ??
+    lines.map((line) => parseDelimitedLine(line, delimiter));
+  const [headerRow = [], ...rows] = records;
+  return { headers: headerRow.map((h) => h.toLowerCase()), rows };
 }
 
 export interface ColumnMapping {
@@ -274,6 +338,33 @@ export function mapRowsToLeadsWithHeaders(
   });
 }
 
+/** Last ten digits, so +91, 0 and spacing variants of a number match. */
+export function phoneKey(phone: string | null): string | null {
+  const digits = (phone ?? '').replace(/\D/g, '');
+  return digits.length >= 10 ? digits.slice(-10) : null;
+}
+
+/**
+ * Keeps the newest enquiry for each phone number, so nobody is called twice and
+ * repeats do not use up the plan. The older rows come back separately because
+ * their outcomes are still worth learning from.
+ */
+export function splitRepeatLeads(leads: RawLead[]): { leads: RawLead[]; repeats: RawLead[] } {
+  const newest = new Map<string, RawLead>();
+  for (const lead of leads) {
+    const key = phoneKey(lead.phone);
+    if (!key) continue;
+    const current = newest.get(key);
+    // On the same date the lower row wins: sheets are filled in downwards.
+    if (!current || lead.created_at >= current.created_at) newest.set(key, lead);
+  }
+  const isKept = (lead: RawLead) => {
+    const key = phoneKey(lead.phone);
+    return !key || newest.get(key) === lead;
+  };
+  return { leads: leads.filter(isKept), repeats: leads.filter((lead) => !isKept(lead)) };
+}
+
 /** Rows whose lead date is missing or unreadable, and so falls back to today. */
 export function countUnreadableDates(
   headers: string[],
@@ -334,21 +425,9 @@ export interface LeadValidation {
   warnings: string[];
 }
 
-/**
- * Explains anything in the file that weakens the ranking. A file with no
- * converted rows is still accepted: scoreLeads falls back to its source-and-recency
- * rule, which is what a business with only open or old enquiries needs.
- */
+/** Whether there are enough outcomes to learn from is judged by scoreLeads, which also sees past uploads. */
 export function validateLeadsForScoring(leads: RawLead[]): LeadValidation {
   const warnings: string[] = [];
-
-  if (!leads.some((l) => l.status === 'won')) {
-    warnings.push(
-      'No leads are marked as converted, so the order below comes from lead source and age, ' +
-        'not from your past results. If your file does have an outcome column, check that it is ' +
-        'mapped to Status and uses converted / not converted / no response.'
-    );
-  }
 
   const unrecognizedSources: string[] = [];
   for (const lead of leads) {
@@ -373,16 +452,6 @@ export function validateLeadsForScoring(leads: RawLead[]): LeadValidation {
       `${unrecognizedSources.length} of ${leads.length} leads (${percent}%) have a source ` +
         `that is not ${SOURCES.join(', ')}, so those rows are scored without a source signal.` +
         exampleText
-    );
-  }
-
-  if (
-    leads.some((l) => l.status === 'won') &&
-    !leads.some((l) => RESOLVED_STATUSES.includes(l.status) && l.status !== 'won')
-  ) {
-    warnings.push(
-      'Every lead with a settled outcome is marked converted, so the model has no examples of a lead ' +
-        'that did not convert and cannot tell the two apart. Include not converted / no response leads too.'
     );
   }
 

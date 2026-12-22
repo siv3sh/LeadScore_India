@@ -222,8 +222,10 @@ function PipelineValue({ leads }: { leads: Lead[] }) {
 
   return (
     <ChartCard title="What this list is worth" subtitle="Past order size × chance they buy">
-      <p className="text-3xl font-bold text-slate-900 tracking-tight">{formatINR(total)}</p>
-      <p className="text-[11px] text-slate-400 mt-0.5">expected, not guaranteed</p>
+      <p className="text-3xl font-bold text-slate-900 tracking-tight">{total > 0 ? formatINR(total) : '—'}</p>
+      <p className="text-[11px] text-slate-400 mt-0.5">
+        {total > 0 ? 'expected, not guaranteed' : 'Map an order value column to see this'}
+      </p>
 
       <div className="flex h-2.5 rounded-full overflow-hidden bg-slate-100 mt-4 mb-4">
         {total > 0 &&
@@ -255,14 +257,32 @@ function PipelineValue({ leads }: { leads: Lead[] }) {
   );
 }
 
-export default function LeadCharts({ leads }: { leads: Lead[] }) {
+export default function LeadCharts({
+  leads,
+  predictive,
+}: {
+  leads: Lead[];
+  /** Whether the scores come from past results; if not, they are not chances. */
+  predictive: boolean;
+}) {
   if (leads.length === 0) return null;
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
       <ScoreDistribution leads={leads} />
-      <ConversionBySource leads={leads} />
-      <PipelineValue leads={leads} />
+      {predictive ? (
+        <>
+          <ConversionBySource leads={leads} />
+          <PipelineValue leads={leads} />
+        </>
+      ) : (
+        <ChartCard title="Predictions are not ready yet" subtitle="They need your own past results">
+          <p className="text-sm text-slate-600">
+            For now this list is ordered by lead source and age. As you call, mark each lead
+            Converted, Not converted or No answer, then tap Update ranking.
+          </p>
+        </ChartCard>
+      )}
     </div>
   );
 }
