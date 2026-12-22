@@ -43,7 +43,7 @@ export default function PricingModal() {
     return token;
   }
 
-  async function verifyPayment(paymentId: string) {
+  async function verifyPayment(paymentId: string, planId: PlanType) {
     if (!workspace) return;
     try {
       const response = await fetch(
@@ -56,6 +56,8 @@ export default function PricingModal() {
           },
           body: JSON.stringify({
             payment_id: paymentId,
+            // Ignored by the current function; the version before it requires this.
+            plan_id: planId,
             workspace_id: workspace.id,
           }),
         }
@@ -123,7 +125,7 @@ export default function PricingModal() {
         amount,
         currency: 'INR',
         handler: (response: { razorpay_payment_id: string }) => {
-          void verifyPayment(response.razorpay_payment_id);
+          void verifyPayment(response.razorpay_payment_id, planId);
         },
         prefill: { name: workspace.name },
         theme: { color: '#2563EB' },

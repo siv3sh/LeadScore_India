@@ -10,6 +10,8 @@ const db = vi.hoisted(() => ({
   tables: { uploads: [], leads: [] } as Record<string, Row[]>,
   /** Message to fail the next N lead inserts with. */
   failLeadInserts: { count: 0, message: '' },
+  /** Whether the columns from the hardening migration exist. */
+  migrated: true,
   writes: [] as string[],
   nextId: 1,
 }));
@@ -22,10 +24,13 @@ vi.mock('@/lib/supabase', () => {
     let countOnly = false;
     let window: [number, number] = [0, 999];
 
-    function run(): { data: Row[] | null; count?: number; error: { message: string } | null } {
+    function run(): { data: Row[] | null; count?: number; error: { message: string; code?: string } | null } {
       const rows = db.tables[table];
       const matches = rows.filter((row) => filters.every((keep) => keep(row)));
       if (action !== 'select') db.writes.push(`${action} ${table}`);
+      if (!db.migrated && payload.some((row) => 'score_reason' in row || 'imported_status' in row)) {
+        return { data: null, error: { code: 'PGRST204', message: 'column not found' } };
+      }
       switch (action) {
         case 'select':
           return countOnly
@@ -123,6 +128,7 @@ beforeEach(() => {
   db.tables = { uploads: [], leads: [] };
   db.failLeadInserts = { count: 0, message: '' };
   db.writes = [];
+  db.migrated = true;
 });
 
 describe('processCSVUpload', () => {
@@ -300,5 +306,19 @@ describe('exportLeadsToCSV', () => {
   it('stops a name running as an Excel formula, but leaves phone numbers alone', () => {
     const csv = exportLeadsToCSV([{ name: '=HYPERLINK("x")', phone: '+919876543210' } as Lead]);
     expect(csv).toContain(`"'=HYPERLINK(""x"")",+919876543210`);
+  });
+});
+
+describe('before the hardening migration has been run', () => {
+  it('still imports, re-ranks and syncs', async () => {
+    db.migrated = false;
+    await syncSheet(csvWithStatuses(['won', 'lost', 'new']));
+    Object.assign(db.tables.leads[2], {
+      status: 'won',
+      last_contacted_at: '2026-09-20T00:00:00.000Z',
+    });
+    await rerankUpload('ws_1', String(db.tables.uploads[0].id));
+    await syncSheet(csvWithStatuses(['won', 'lost', 'new']));
+    expect(db.tables.leads.map((l) => l.status)).toEqual(['won', 'lost', 'won']);
   });
 });

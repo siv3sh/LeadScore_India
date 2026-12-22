@@ -141,9 +141,30 @@ function conversionRateOf(leads: RawLead[]): number {
   return leads.filter((lead) => lead.status === 'won').length / leads.length;
 }
 
+/**
+ * Writes leads even if 20261222160000_production_hardening.sql has not been run
+ * yet: PGRST204 means a column is missing, so the two it adds are left out. They
+ * only hold extra detail. Can go once every environment has that migration.
+ */
+async function writeLeadRows(
+  method: 'insert' | 'upsert',
+  rows: Record<string, unknown>[]
+): Promise<{ message: string } | null> {
+  const { error } = await supabase.from('leads')[method](rows);
+  if (error?.code !== 'PGRST204') return error;
+
+  const reduced = rows.map((row) => {
+    const copy = { ...row };
+    delete copy.imported_status;
+    delete copy.score_reason;
+    return copy;
+  });
+  return (await supabase.from('leads')[method](reduced)).error;
+}
+
 async function insertLeadRows(rows: Record<string, unknown>[]): Promise<void> {
   for (let i = 0; i < rows.length; i += BATCH_SIZE) {
-    const { error } = await supabase.from('leads').insert(rows.slice(i, i + BATCH_SIZE));
+    const error = await writeLeadRows('insert', rows.slice(i, i + BATCH_SIZE));
     if (error) throw new Error(`Failed to save leads: ${error.message}`);
   }
 }
@@ -249,7 +270,7 @@ export async function rerankUpload(workspaceId: string, uploadId: string): Promi
     score_reason: scored.score_reason,
   }));
   for (let i = 0; i < rows.length; i += BATCH_SIZE) {
-    const { error } = await supabase.from('leads').upsert(rows.slice(i, i + BATCH_SIZE));
+    const error = await writeLeadRows('upsert', rows.slice(i, i + BATCH_SIZE));
     if (error) throw new Error(`Could not update the ranking: ${error.message}`);
   }
 
@@ -347,7 +368,7 @@ export function mergeOutreach(incoming: RawLead[], previous: Lead[]): RawLead[] 
     // Rows synced before imported_status existed: trust the app only if it was used.
     const usedInApp = Boolean(before.last_contacted_at || before.snoozed_until);
     const sheetUnchanged =
-      before.imported_status === null ? usedInApp : before.imported_status === lead.status;
+      before.imported_status == null ? usedInApp : before.imported_status === lead.status;
 
     return {
       ...lead,
