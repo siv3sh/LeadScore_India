@@ -202,6 +202,15 @@ export function PrivacyPage() {
           enquiry and last contact, order value, number of orders, and the current status.
         </p>
         <p>
+          <strong>Enquiry forms:</strong> when someone fills in a business's form, their name, phone
+          number and message are saved to that business's list only. The business decides how to use
+          them and is who to ask about them.
+        </p>
+        <p>
+          <strong>Notifications:</strong> if you turn them on, an address for your browser from
+          Google, Apple, Mozilla or Microsoft. The signal sent through them carries no names or numbers.
+        </p>
+        <p>
           <strong>Payments:</strong> your plan, its status, and the payment reference returned by
           Razorpay. Card and UPI details are handled entirely by Razorpay and never reach our
           systems.

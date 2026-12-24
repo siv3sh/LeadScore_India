@@ -13,6 +13,8 @@ export interface RawLead {
   order_value: number;
   num_orders: number;
   status: string;
+  /** What the person asked for, or anything else written beside them. */
+  note?: string;
   /** Status as the file had it, when a sync has since replaced `status`. */
   imported_status?: string;
   snoozed_until?: string | null;
@@ -89,6 +91,17 @@ export function normalizeStatus(value: string): string {
   if (key in {}) return 'unknown';
   return STATUS_ALIASES[key] ?? (key || 'unknown');
 }
+
+/** One of the words people use for where an enquiry stands, rather than a remark. */
+function isStage(value: string): boolean {
+  const status = normalizeStatus(value);
+  return RESOLVED_STATUSES.includes(status) || STAGES.has(status);
+}
+
+const STAGES = new Set([
+  'new', 'open', 'contacted', 'called', 'follow_up', 'followup', 'pending', 'unknown', 'interested', 'in_progress',
+  'hot', 'warm', 'cold', 'qualified', 'quoted', 'quotation_sent', 'negotiation', 'yes', 'no', '-', 'na', 'n/a', 'nil',
+]);
 
 /** The words the upload screen tells people to use, mapped to stored values. */
 const STATUS_ALIASES: Record<string, string> = {
@@ -314,6 +327,7 @@ export interface ColumnMapping {
   order_value: string;
   num_orders: string;
   status: string;
+  note?: string;
 }
 
 /** `rows` let the phone column be found by its contents when no header names it. */
@@ -356,6 +370,7 @@ export function guessColumnMapping(headers: string[], rows: string[][] = []): Co
     order_value: findCol(['order_value', 'value', 'amount', 'revenue', 'aov']) ?? 'order_value',
     num_orders: findCol(['num_orders', 'orders', 'order_count', 'purchases']) ?? 'num_orders',
     status: findCol(['status', 'stage', 'outcome', 'result', 'remark', 'response', 'feedback']) ?? 'status',
+    note: findCol(['note', 'notes', 'remark', 'remarks', 'comment', 'requirement', 'message', 'interested_in', 'product', 'description']),
   };
 }
 
@@ -380,6 +395,7 @@ export function mapRowsToLeadsWithHeaders(
     order_value: getIndex(mapping.order_value),
     num_orders: getIndex(mapping.num_orders),
     status: getIndex(mapping.status),
+    note: getIndex(mapping.note),
   };
 
   const columnIsMonthFirst = (index: number): boolean =>
@@ -406,6 +422,11 @@ export function mapRowsToLeadsWithHeaders(
       order_value: parseNum(getVal(idx.order_value)),
       num_orders: parseInt(getVal(idx.num_orders)) || 0,
       status: normalizeStatus(getVal(idx.status)),
+      // A result column often holds remarks instead: "wants blue sofa, call after 6".
+      note: [...new Set([idx.note, idx.status])]
+        .map(getVal)
+        .filter((value) => value && !(getVal(idx.status) === value && isStage(value)))
+        .join('. '),
     };
   });
 }

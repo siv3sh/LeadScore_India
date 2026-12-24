@@ -169,7 +169,7 @@ function newLead(userId: ObjectId, raw: RawLead, key: string, boughtBefore: bool
     name: raw.name === 'Unknown' ? '' : raw.name.slice(0, 120),
     city: raw.city.slice(0, 80),
     source: raw.source.slice(0, 60),
-    note: '',
+    note: (raw.note ?? '').slice(0, 1000),
     enquiredAt: raw.created_at ? new Date(raw.created_at) : null,
     boughtBefore,
     importedStatus: status,
@@ -183,6 +183,16 @@ function newLead(userId: ObjectId, raw: RawLead, key: string, boughtBefore: bool
   };
 }
 
+/** Someone who enquired again. A sale already made stays in Results. */
+function startAgain(lead: LeadDoc): Partial<LeadDoc> {
+  const bought = lead.status === 'won';
+  return {
+    ...freshProgress('new'),
+    boughtBefore: lead.boughtBefore || bought,
+    ...(bought && { closedAt: lead.closedAt, saleAmount: lead.saleAmount }),
+  };
+}
+
 /**
  * What a re-imported row changes about someone already on the list. Work done in
  * the app is kept unless the file's own status changed or they enquired again.
@@ -191,6 +201,7 @@ function changesFrom(existing: LeadDoc, incoming: LeadDoc): Partial<LeadDoc> {
   const changes: Partial<LeadDoc> = { importedStatus: incoming.importedStatus };
   if (incoming.name && !existing.name) changes.name = incoming.name;
   if (incoming.city && !existing.city) changes.city = incoming.city;
+  if (incoming.note && !existing.note) changes.note = incoming.note;
 
   const enquiredAgain =
     incoming.enquiredAt && existing.enquiredAt && incoming.enquiredAt > existing.enquiredAt;
@@ -199,9 +210,7 @@ function changesFrom(existing: LeadDoc, incoming: LeadDoc): Partial<LeadDoc> {
     changes.source = incoming.source;
   }
   if (enquiredAgain && existing.state === 'done' && !isClosed(incoming.status)) {
-    Object.assign(changes, freshProgress('new'), {
-      boughtBefore: existing.boughtBefore || existing.status === 'won',
-    });
+    Object.assign(changes, startAgain(existing));
   } else if (incoming.status !== existing.importedStatus && incoming.status !== 'new') {
     changes.status = incoming.status;
     if (isClosed(incoming.status)) Object.assign(changes, { state: 'done', followUpAt: null });
@@ -296,7 +305,8 @@ const isDuplicate = (err: unknown) => err instanceof MongoServerError && err.cod
 
 export async function addLead(
   user: UserDoc,
-  input: { name: string; phone: string; city: string; source: string; note: string }
+  input: { name: string; phone: string; city: string; source: string; note: string },
+  { rank = true } = {}
 ): Promise<LeadView> {
   const key = phoneKey(input.phone);
   const phone = cleanPhone(input.phone);
@@ -335,8 +345,44 @@ export async function addLead(
     throw new UserError('This number is already on your list.', 409);
   }
   await (await removedLeads()).deleteOne({ userId: user._id, phoneKey: key });
-  await rankLeads(user._id);
-  return toView((await collection.findOne({ _id: lead._id }))!);
+  if (rank) await rankLeads(user._id);
+  return toView((await collection.findOne({ _id: lead._id })) ?? lead);
+}
+
+/** From the business's own form. Never says whether the person was already known. */
+export async function addEnquiry(
+  user: UserDoc,
+  input: { name: string; phone: string; note: string; source: string }
+): Promise<void> {
+  const key = phoneKey(input.phone);
+  if (!key) throw new UserError('Enter a 10-digit phone number.');
+  const collection = await leads();
+  const now = new Date();
+  const existing = await collection.findOne({ userId: user._id, phoneKey: key });
+  if (existing) {
+    const note = [input.note, existing.note].filter(Boolean).join('\n').slice(0, 1000);
+    await collection.updateOne(
+      { _id: existing._id },
+      {
+        $set: {
+          ...startAgain(existing), undo: null, enquiredAt: now, source: input.source, note,
+          name: existing.name || input.name,
+        },
+      }
+    );
+  } else {
+    try {
+      await addLead(user, { ...input, city: '' }, { rank: false });
+    } catch (err) {
+      // Sent twice by a double tap: the first one is saved.
+      if (!(err instanceof UserError) || err.status !== 409) throw err;
+    }
+  }
+  // Ranked when the list is next opened, which keeps this public form cheap to serve.
+  await (await users()).updateOne(
+    { _id: user._id },
+    { $set: { rankedAt: null, lastEnquiry: { name: existing?.name || input.name, at: now } } }
+  );
 }
 
 const DEMO_NAMES = [
@@ -603,7 +649,7 @@ export async function getResults(user: UserDoc): Promise<ResultsView> {
     collection.countDocuments({ userId, lastContactedAt: { $gte: month } }),
     collection
       .aggregate<{ count: number; value: number }>([
-        { $match: { userId, status: 'won', closedAt: { $gte: month } } },
+        { $match: { userId, closedAt: { $gte: month }, $or: [{ status: 'won' }, { boughtBefore: true, status: { $ne: 'lost' } }] } },
         { $group: { _id: null, count: { $sum: 1 }, value: { $sum: { $ifNull: ['$saleAmount', 0] } } } },
       ])
       .toArray(),

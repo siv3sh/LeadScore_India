@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FileUp } from 'lucide-react';
+import { FormLink } from '@/components/FormLink';
 import { Notice, Spinner } from '@/components/ui';
 import { api, apiUpload, errorText } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -13,12 +14,13 @@ import { isShortened } from '@/lib/phone';
 import { readUploadAsCsv } from '@/lib/spreadsheet';
 import type { ImportSummary } from '@/types';
 
-type Way = 'file' | 'paste' | 'sheet' | 'one';
+type Way = 'file' | 'paste' | 'sheet' | 'form' | 'one';
 const WAYS: { id: Way; label: string }[] = [
   { id: 'file', label: 'File' },
   { id: 'paste', label: 'Paste' },
   { id: 'sheet', label: 'Google Sheet' },
   { id: 'one', label: 'One person' },
+  { id: 'form', label: 'My form' },
 ];
 
 /** A list that has been read but not added yet. */
@@ -103,7 +105,7 @@ export default function ImportPage() {
     <>
       <h1 className="text-2xl font-semibold">Add people</h1>
       <p className="mt-1 text-slate-700">Only a phone number is needed. A name, source, date and result make the list smarter.</p>
-      <div className="flex gap-1 mt-4 -mx-4 px-4 overflow-x-auto" role="group" aria-label="How to add">
+      <div className="flex flex-wrap gap-x-1 mt-4 -mx-3" role="group" aria-label="How to add">
         {WAYS.map(({ id, label }) => (
           <button
             key={id} aria-pressed={id === way}
@@ -122,6 +124,7 @@ export default function ImportPage() {
         )}
         {way === 'sheet' && <SheetWay url={url} setUrl={setUrl} onUrl={() => void readSheet(url)} />}
         {way === 'one' && <OnePerson />}
+        {way === 'form' && account && <FormLink account={account} />}
       </div>
     </>
   );
@@ -233,13 +236,14 @@ function OnePerson() {
   );
 }
 
-const COLUMNS: { key: 'name' | 'phone' | 'source' | 'created_at' | 'status' | 'city'; label: string }[] = [
+const COLUMNS: { key: 'name' | 'phone' | 'source' | 'created_at' | 'status' | 'city' | 'note'; label: string }[] = [
   { key: 'name', label: 'Name' },
   { key: 'phone', label: 'Phone' },
   { key: 'source', label: 'Where they came from' },
   { key: 'created_at', label: 'Enquiry date' },
   { key: 'status', label: 'Result' },
   { key: 'city', label: 'City' },
+  { key: 'note', label: 'Notes or remarks' },
 ];
 const RESULT_LABELS: Record<string, string> = { won: 'Bought', lost: 'Not interested', no_response: 'No answer' };
 
@@ -287,6 +291,7 @@ function Review({ draft, error, onBack, onAdd }: {
                   lead.city,
                 ].filter(Boolean).join(', ')}
               </span>
+              {lead.note && <span className="block text-base truncate">Note: {lead.note}</span>}
             </li>
           ))}
         </ul>

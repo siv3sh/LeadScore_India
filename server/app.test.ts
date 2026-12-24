@@ -1,5 +1,5 @@
 // Runs against a real MongoDB: TEST_MONGODB_URI=mongodb://localhost:27017 npm test
-import { createHmac } from 'node:crypto';
+import { createHmac, createPublicKey, verify } from 'node:crypto';
 import { MongoClient } from 'mongodb';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Account, ImportSummary, LeadView, ResultsView, TodayView } from '../src/types/index.js';
@@ -199,6 +199,116 @@ describe.skipIf(!uri)('API', () => {
       const call = await signedUp();
       await call('POST', '/people', { name: "+1+cmd|'/C calc'!A0", phone: phone(1) });
       expect((await call<string>('GET', '/people/export')).data).toContain("'+1+cmd");
+    });
+  });
+
+  describe('enquiry form', () => {
+    const formOf = async (call: Client) => (await call<{ formCode: string }>('PUT', '/form', { on: true })).data.formCode;
+    const fill = (code: string, body: object = {}) =>
+      browser()<{ error?: string }>('POST', `/form/${code}`, { name: 'Anu', phone: phone(1), note: 'Blue sofa', source: 'ig', ...body });
+
+    it('puts an enquiry on the right list with what was asked for', async () => {
+      const [call, other] = [await signedUp(), await signedUp('b@shop.in')];
+      const code = await formOf(call);
+      expect(await formOf(call)).toBe(code);
+      expect((await browser()('GET', `/form/${code}`)).data).toEqual({ businessName: 'Shop', language: 'en' });
+      expect((await fill(code)).status).toBe(200);
+      expect((await fill(code, { phone: phone(2), source: 'constructor' })).status).toBe(200);
+      const people = (await today(call)).people;
+      expect(people.find((p) => p.phone === phone(1))).toMatchObject({ name: 'Anu', note: 'Blue sofa', source: 'ig', state: 'ready' });
+      expect(people.find((p) => p.phone === phone(2))!.source).toBe('website');
+      expect((await today(other)).people).toEqual([]);
+    });
+    it('brings a past buyer back without losing the sale or saying they are known', async () => {
+      const call = await signedUp();
+      const code = await formOf(call);
+      await fill(code);
+      const { id } = (await today(call)).people[0];
+      await call('POST', `/people/${id}/contact`, { via: 'call' });
+      await call('POST', `/people/${id}/outcome`, { type: 'bought', amount: 5000 });
+      expect(await fill(code, { name: 'Changed', note: 'Now a table' })).toEqual({ status: 200, data: {} });
+      const [lead, ...rest] = (await today(call)).people;
+      expect(rest).toEqual([]);
+      expect(lead).toMatchObject({ name: 'Anu', note: 'Now a table\nBlue sofa', state: 'ready', attempts: 0 });
+      expect((await call<ResultsView>('GET', '/results')).data).toMatchObject({ sales: 1, saleValue: 5000 });
+    });
+    it('refuses bad input, bots, floods and closed forms', async () => {
+      const call = await signedUp();
+      const code = await formOf(call);
+      expect((await fill(code, { phone: '12345' })).status).toBe(400);
+      expect((await fill(code, { name: { $ne: '' } })).status).toBe(400);
+      expect((await fill(code, { website: 'http://spam' })).status).toBe(200);
+      expect((await today(call)).people).toEqual([]);
+      const taps = await Promise.all([1, 2, 3].map(() => fill(code)));
+      expect(taps.map((t) => t.status)).toEqual([200, 200, 200]);
+      expect((await call<Account>('GET', '/me')).data.usedThisMonth).toBe(1);
+      let last = 0;
+      for (let i = 0; i < 30; i++) last = (await fill(code)).status;
+      expect(last).toBe(429);
+      await call('PUT', '/form', { on: false });
+      for (const wrong of [code, 'zzzzzzzz', '%00', 'x'.repeat(500)]) expect((await browser()('GET', `/form/${wrong}`)).status).toBe(404);
+      expect(await formOf(call)).not.toBe(code);
+    });
+    it('keeps plan details from the business’s customers', async () => {
+      const call = await signedUp();
+      const code = await formOf(call);
+      await db().collection('users').updateOne({}, { $set: { trialEndsAt: new Date(0) } });
+      const { status, data } = await fill(code);
+      expect(status).toBe(409);
+      expect(data.error).toBe('Shop cannot take enquiries here right now. Please contact them directly.');
+    });
+  });
+
+  describe('notifications', () => {
+    const endpoint = 'https://fcm.googleapis.com/fcm/send/abc';
+    it('signs what it sends, with no personal details in it', async () => {
+      const call = await signedUp();
+      const { key } = (await call<{ key: string }>('GET', '/push/key')).data;
+      expect((await call('POST', '/push', { endpoint })).status).toBe(200);
+      const send = vi.fn<typeof fetch>(async () => new Response(null, { status: 201 }));
+      vi.stubGlobal('fetch', send);
+      expect((await call('POST', '/push/test', {})).status).toBe(200);
+      const [url, init] = send.mock.calls[0];
+      expect([url, init!.body]).toEqual([endpoint, undefined]);
+      const [, token, k] = /^vapid t=([^,]+), k=(.+)$/.exec((init!.headers as Record<string, string>).Authorization)!;
+      const [head, claims, signature] = token.split('.');
+      const point = Buffer.from(k, 'base64url');
+      const jwk = { kty: 'EC', crv: 'P-256', x: point.subarray(1, 33).toString('base64url'), y: point.subarray(33).toString('base64url') };
+      const publicKey = createPublicKey({ key: jwk, format: 'jwk' });
+      expect(k).toBe(key);
+      expect(verify('sha256', Buffer.from(`${head}.${claims}`), { key: publicKey, dsaEncoding: 'ieee-p1363' }, Buffer.from(signature, 'base64url'))).toBe(true);
+      expect(JSON.parse(Buffer.from(claims, 'base64url').toString()).aud).toBe('https://fcm.googleapis.com');
+    });
+    it('only ever calls a browser’s own service', async () => {
+      const call = await signedUp();
+      for (const bad of ['http://fcm.googleapis.com/x', 'https://169.254.169.254/', 'https://fcm.googleapis.com.evil.in/', 'https://fcm.googleapis.com:8080/', 'https://evilpush.apple.com/', '', {}]) {
+        expect((await call('POST', '/push', { endpoint: bad })).status).toBe(400);
+      }
+    });
+    it('reminds once each morning, only when there is someone to contact, and forgets dead devices', async () => {
+      const { remindEveryone } = await import('./push.js');
+      const at = (hour: number) => new Date(2026, 11, 28, hour);
+      const [busy, idle] = [await signedUp(), await signedUp('b@shop.in')];
+      await importCsv(busy, [`Asha,${phone(1)},fb,${day(1)},new`]);
+      await busy('POST', '/push', { endpoint });
+      await idle('POST', '/push', { endpoint: `${endpoint}2` });
+      vi.stubGlobal('fetch', async () => new Response(null, { status: 201 }));
+      expect(await remindEveryone(at(7))).toBe(0);
+      expect((await Promise.all([remindEveryone(at(9)), remindEveryone(at(9))])).sort()).toEqual([0, 1]);
+      expect(await remindEveryone(at(10))).toBe(0);
+      expect((await busy<{ title: string }>('GET', '/push/message')).data.title).toBe('1 person to contact today');
+      vi.stubGlobal('fetch', async () => new Response(null, { status: 410 }));
+      expect((await busy('POST', '/push/test', {})).status).toBe(502);
+      expect(await db().collection('pushDevices').countDocuments()).toBe(1);
+      expect((await browser()('GET', '/cron/remind')).data).toEqual({});
+    });
+    it('announces a new enquiry, and saves it even if the alert fails', async () => {
+      const call = await signedUp();
+      await call('POST', '/push', { endpoint });
+      const { formCode } = (await call<{ formCode: string }>('PUT', '/form', { on: true })).data;
+      vi.stubGlobal('fetch', async () => { throw new Error('down'); });
+      expect((await browser()('POST', `/form/${formCode}`, { name: 'Anu', phone: phone(1) })).status).toBe(200);
+      expect((await call<{ title: string }>('GET', '/push/message')).data.title).toBe('New enquiry from Anu');
     });
   });
 

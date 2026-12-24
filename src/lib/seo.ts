@@ -90,7 +90,7 @@ export function applyRouteSeo(pathname: string): void {
   const seo = ROUTE_SEO[path] ?? {
     title: DEFAULT_TITLE,
     description: DEFAULT_DESCRIPTION,
-    robots: path.startsWith('/admin') ? 'noindex,nofollow' : undefined,
+    robots: /^\/(admin|e\/)/.test(path) ? 'noindex,nofollow' : undefined,
   };
 
   document.title = seo.title;

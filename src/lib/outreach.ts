@@ -1,6 +1,6 @@
 import type { Language, LeadView } from '../types/index.js';
 
-export type WaTemplateId = 'follow_up' | 'missed_call' | 'soft_nudge' | 'custom';
+export type WaTemplateId = 'new_enquiry' | 'follow_up' | 'missed_call' | 'soft_nudge' | 'custom';
 
 export const LANGUAGES: { id: Language; label: string }[] = [
   { id: 'en', label: 'English' },
@@ -9,6 +9,7 @@ export const LANGUAGES: { id: Language; label: string }[] = [
 ];
 
 export const WA_TEMPLATES: { id: WaTemplateId; label: string }[] = [
+  { id: 'new_enquiry', label: 'Thanks for enquiring' },
   { id: 'follow_up', label: 'Follow up' },
   { id: 'missed_call', label: 'Missed call' },
   { id: 'soft_nudge', label: 'Still interested?' },
@@ -18,6 +19,7 @@ export const WA_TEMPLATES: { id: WaTemplateId; label: string }[] = [
 export const DEFAULT_CUSTOM_MESSAGE =
   'Hi {name}, this is {business}. Are you still interested? Reply here and I will help.';
 
+const NEW_ENQUIRY_MS = 2 * 86400000;
 const OLD_ENQUIRY_MS = 30 * 86400000;
 
 /** The message that fits where things stand, so nobody has to choose one. */
@@ -27,8 +29,10 @@ export function suggestedTemplate(
 ): WaTemplateId {
   if (lead.attempts > 0) return lead.lastVia === 'call' ? 'missed_call' : 'soft_nudge';
   if (hasOwnMessage) return 'custom';
-  const old = lead.enquiredAt && Date.now() - Date.parse(lead.enquiredAt) > OLD_ENQUIRY_MS;
-  return old ? 'soft_nudge' : 'follow_up';
+  const age = lead.enquiredAt ? Date.now() - Date.parse(lead.enquiredAt) : null;
+  if (age === null) return 'follow_up';
+  if (age < NEW_ENQUIRY_MS) return 'new_enquiry';
+  return age > OLD_ENQUIRY_MS ? 'soft_nudge' : 'follow_up';
 }
 
 function who(name: string): string {
@@ -49,6 +53,19 @@ export function whatsappTemplateMessage(
     case 'custom':
       // Functions, because a plain replacement string would treat $& specially.
       return (customMessage || DEFAULT_CUSTOM_MESSAGE).replace(/\{name\}/gi, () => w).replace(/\{business\}/gi, () => business);
+    case 'new_enquiry':
+      switch (lang) {
+        case 'hi':
+          return `नमस्ते ${w}, यह ${business} है। आपकी पूछताछ के लिए धन्यवाद। बात करने का अच्छा समय कब रहेगा?`;
+        case 'ml':
+          return `ഹായ് ${w}, ഇത് ${business}. നിങ്ങളുടെ അന്വേഷണത്തിന് നന്ദി. സംസാരിക്കാൻ നല്ല സമയം എപ്പോഴാണ്?`;
+        case 'en':
+          return `Hi ${w}, this is ${business}. Thank you for your enquiry. When would be a good time to talk?`;
+        default: {
+          const _exhaustive: never = lang;
+          return _exhaustive;
+        }
+      }
     case 'follow_up':
       switch (lang) {
         case 'hi':

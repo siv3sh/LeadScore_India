@@ -251,6 +251,7 @@ describe('mapRowsToLeadsWithHeaders', () => {
       'Won',
     ]);
     expect(result).toEqual({
+      note: '',
       lead_id: 'L7',
       name: 'Riya Das',
       phone: '+91 98765 43210',

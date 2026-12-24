@@ -8,9 +8,11 @@ import { listAccounts, listActions, overridePlan } from './admin.js';
 import * as auth from './auth.js';
 import { activateFromPayment, createOrder, handleWebhook } from './billing.js';
 import { users, type UserDoc } from './db.js';
+import { describeForm, setForm, submitForm } from './enquiry.js';
 import { email, givenPassword, newPassword, objectId, text, UserError } from './input.js';
 import * as people from './leads.js';
 import { usedThisMonth } from './plan.js';
+import * as push from './push.js';
 import { connectSheet, downloadSheet, syncSheet } from './sheets.js';
 
 const COOKIE = 'leadscore_session';
@@ -39,6 +41,7 @@ function toAccount(user: UserDoc): Account {
       syncedAt: user.sheet.syncedAt?.toISOString() ?? null,
       error: user.sheet.error,
     },
+    formCode: user.formCode ?? null,
   };
 }
 
@@ -125,6 +128,23 @@ app.post('/auth/reset', async (c) => {
   return startSession(c, await auth.resetPassword(text(body.token, 100), newPassword(body.password)));
 });
 
+app.get('/form/:code', async (c) => c.json(await describeForm(c.req.param('code'))));
+
+app.post('/form/:code', async (c) => {
+  const body = await readBody(c);
+  // A box people cannot see: filled in means a program did it.
+  if (text(body.website, 10)) return c.json({});
+  await submitForm(c.req.param('code'), clientIp(c), {
+    name: text(body.name, 120), phone: text(body.phone, 30), note: text(body.note, 500), source: text(body.source, 20),
+  });
+  return c.json({});
+});
+
+app.get('/cron/remind', async (c) => {
+  await push.remindEveryone();
+  return c.json({});
+});
+
 // Null rather than an error: visitors ask this on every page load.
 app.get('/me', async (c) => {
   const user = await auth.userForSession(getCookie(c, COOKIE));
@@ -178,6 +198,26 @@ app.post('/me/delete', async (c) => {
 app.get('/today', async (c) => {
   const extra = Math.min(200, Math.max(0, Math.trunc(Number(c.req.query('extra'))) || 0));
   return c.json(await people.getToday(c.var.user, extra));
+});
+
+app.put('/form', async (c) => c.json({ formCode: await setForm(c.var.user, (await readBody(c)).on === true) }));
+
+app.get('/push/key', async (c) => c.json({ key: await push.publicKey() }));
+app.get('/push/message', async (c) => c.json(await push.currentMessage(c.var.user)));
+app.post('/push', async (c) => {
+  await push.addDevice(c.var.user, text((await readBody(c)).endpoint, 1000));
+  return c.json({});
+});
+app.delete('/push', async (c) => {
+  await push.removeDevice(c.var.user, text((await readBody(c)).endpoint, 1000));
+  return c.json({});
+});
+app.post('/push/test', async (c) => {
+  await auth.limitAttempts(`push-test:${c.var.user._id.toHexString()}`, 10, 15);
+  if ((await push.notify(c.var.user._id)) === 0) {
+    throw new UserError('It could not be sent. Turn notifications off and on again.', 502);
+  }
+  return c.json({});
 });
 
 app.get('/results', async (c) => c.json(await people.getResults(c.var.user)));
@@ -283,6 +323,7 @@ function readMapping(value: unknown): ColumnMapping {
     source: column('source'),
     created_at: column('created_at'),
     status: column('status'),
+    note: column('note'),
     order_value: '',
     num_orders: '',
   };

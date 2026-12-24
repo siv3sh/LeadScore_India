@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import Plans from '@/components/Plans';
 import { PasswordInput } from '@/components/PasswordInput';
+import { ReminderSettings } from '@/components/Reminder';
 import { Notice } from '@/components/ui';
 import { api, errorText } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -32,6 +33,7 @@ export default function SettingsPage() {
       <p className="mt-1 text-slate-700">{account.email}</p>
       {error && <Notice tone="error">{error}</Notice>}
       <Section id="business" title="Your business"><Business account={account} /></Section>
+      <Section id="reminder" title="Reminders"><ReminderSettings /></Section>
       <Section id="plan" title="Plan"><Plans /></Section>
       <Section id="sheet" title="Google Sheet"><GoogleSheet account={account} /></Section>
       <Section id="password" title="Password"><Password /></Section>

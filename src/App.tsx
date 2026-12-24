@@ -14,6 +14,7 @@ const PeoplePage = lazy(() => import('@/pages/PeoplePage'));
 const ImportPage = lazy(() => import('@/pages/ImportPage'));
 const ResultsPage = lazy(() => import('@/pages/ResultsPage'));
 const SettingsPage = lazy(() => import('@/pages/SettingsPage'));
+const EnquiryPage = lazy(() => import('@/pages/EnquiryPage'));
 const AdminPage = lazy(() => import('@/pages/AdminPage'));
 const legal = (name: 'TermsPage' | 'PrivacyPage' | 'RefundsPage' | 'ContactPage') =>
   lazy(() => import('@/pages/Legal').then((pages) => ({ default: pages[name] })));
@@ -55,6 +56,7 @@ function Screens() {
         <Route path="/guides/whatsapp-lead-list-india" element={<WhatsAppGuide />} />
         <Route path="/guides/rank-leads-google-sheet" element={<SheetGuide />} />
         <Route path="/guides/call-list-from-excel-india" element={<ExcelGuide />} />
+        <Route path="/e/:code" element={<EnquiryPage />} />
         <Route path="/reset" element={<ResetPasswordPage />} />
 
         {account?.isAdmin && <Route path="/admin" element={<AdminPage />} />}

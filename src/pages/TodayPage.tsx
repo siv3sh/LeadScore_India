@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { OutcomeCard, PersonCard, displayName, historyText } from '@/components/PersonCard';
+import { ReminderOffer } from '@/components/Reminder';
 import { Notice, Spinner, Tally } from '@/components/ui';
 import { api, errorText } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -170,7 +171,10 @@ export default function TodayPage() {
             onSkip={rest.length > 0 ? () => skip(next) : undefined}
           />
         ) : (
-          <AllDone view={view} onMore={() => setExtra(extra + 10)} />
+          <>
+            <AllDone view={view} onMore={() => setExtra(extra + 10)} />
+            {!sample && <ReminderOffer />}
+          </>
         )}
       </div>
 

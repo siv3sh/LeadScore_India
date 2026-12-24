@@ -119,8 +119,14 @@
       "destination": "/api"
     },
     {
-      "source": "/((?!api/|assets/|robots\\.txt|sitemap\\.xml|manifest\\.webmanifest|icon-\\d+\\.png|og\\.jpg|og\\.svg|share-card\\.jpg|favicon\\.svg|googleae5485722e48063f\\.html).*)",
+      "source": "/((?!api/|assets/|robots\\.txt|sitemap\\.xml|manifest\\.webmanifest|sw\\.js|icon-\\d+\\.png|og\\.jpg|og\\.svg|share-card\\.jpg|favicon\\.svg|googleae5485722e48063f\\.html).*)",
       "destination": "/index.html"
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/cron/remind",
+      "schedule": "30 3 * * *"
     }
   ],
   "regions": [

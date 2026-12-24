@@ -1,3 +1,4 @@
+import type { JsonWebKey } from 'node:crypto';
 import { MongoClient, type Collection, type Db, type ObjectId } from 'mongodb';
 import type { ColumnMapping } from '../src/lib/csvParser.js';
 import type { PlanSource, PlanType, Priority, SubStatus } from '../src/types/index.js';
@@ -23,6 +24,11 @@ export interface UserDoc {
   customMessage: string | null;
   sheet: SheetConnection | null;
   rankedAt: Date | null;
+  // Absent until first used.
+  formCode?: string | null;
+  lastEnquiry?: { name: string; at: Date };
+  /** The day of the last morning reminder, as 2026-12-24. */
+  remindedOn?: string;
 }
 
 export interface SheetConnection {
@@ -129,6 +135,9 @@ export const users = () => collection<UserDoc>('users');
 export const leads = () => collection<LeadDoc>('leads');
 /** People deleted while a Sheet is connected, so the next sync does not bring them back. */
 export const removedLeads = () => collection<{ userId: ObjectId; phoneKey: string }>('removedLeads');
+export const pushDevices = () =>
+  collection<{ _id: string; userId: ObjectId; endpoint: string; createdAt: Date }>('pushDevices');
+export const settings = () => collection<{ _id: string; publicKey: string; privateKey: JsonWebKey }>('settings');
 export const sessions = () => collection<SessionDoc>('sessions');
 export const resetTokens = () => collection<SessionDoc>('resetTokens');
 export const payments = () => collection<PaymentDoc>('payments');
@@ -151,6 +160,8 @@ async function createIndexes() {
   const expire = { expireAfterSeconds: 0 };
   await Promise.all([
     (await users()).createIndex({ email: 1 }, { unique: true }),
+    (await users()).createIndex({ formCode: 1 }, { unique: true, partialFilterExpression: { formCode: { $type: 'string' } } }),
+    (await pushDevices()).createIndex({ userId: 1 }),
     (await leads()).createIndexes([
       { key: { userId: 1, phoneKey: 1 }, unique: true },
       { key: { userId: 1, state: 1, score: -1, enquiredAt: -1, _id: 1 } },

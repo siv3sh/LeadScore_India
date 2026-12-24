@@ -39,6 +39,20 @@ describe('phone numbers', () => {
   });
 });
 
+describe('remarks', () => {
+  const notes = (csv: string) => read(csv).map((lead) => [lead.status, lead.note]);
+  it('keeps what was written and still reads results', () => {
+    expect(notes('name,phone,remarks\nA,9847012345,"Wants blue sofa, call after 6"\nB,9847012346,Purchased\nC,9847012347,\nD,9847012348,Follow up')).toEqual([
+      ['wants_blue_sofa,_call_after_6', 'Wants blue sofa, call after 6'], ['won', ''], ['unknown', ''], ['follow_up', ''],
+    ]);
+  });
+  it('joins a notes column with a remark in the status column', () => {
+    expect(notes('name,phone,status,requirement\nA,9847012345,Not picking up,3BHK\nB,9847012346,Bought,2BHK')).toEqual([
+      ['not_picking_up', '3BHK. Not picking up'], ['won', '2BHK'],
+    ]);
+  });
+});
+
 describe('untidy files', () => {
   it('skips a title above the column names', () => {
     expect(read('Lotus Interiors 2026,,\n,,\nName,Mobile,Source\nAnu,9847012345,FB')).toMatchObject([{ name: 'Anu', phone: '9847012345', source: 'fb' }]);

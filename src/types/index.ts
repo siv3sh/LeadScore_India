@@ -18,6 +18,8 @@ export interface Account {
   language: Language;
   customMessage: string | null;
   sheet: { url: string; syncedAt: string | null; error: string | null } | null;
+  /** The end of this business's enquiry form link, while the form is on. */
+  formCode: string | null;
 }
 
 export type LeadState = 'ready' | 'waiting' | 'done';
