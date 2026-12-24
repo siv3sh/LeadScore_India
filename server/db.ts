@@ -106,6 +106,12 @@ export function getDb(): Promise<Db> {
     if (!uri) throw new Error('MONGODB_URI is not set');
     connection = new MongoClient(uri, { maxPoolSize: 5, serverSelectionTimeoutMS: 8000 })
       .connect()
+      .catch((err) => {
+        // With an unescaped @ in the password, the driver reads part of it as the
+        // server's address, and its error would write that part to the logs.
+        if (err?.code !== 'ENOTFOUND') throw err;
+        throw new Error('MONGODB_URI is wrong: its server was not found. Check the password for symbols such as @.');
+      })
       .then((client) => client.db(process.env.MONGODB_DB || 'leadscore'));
     // A failed connection must not be remembered, or every later request fails too.
     connection.catch(() => {
