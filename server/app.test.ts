@@ -219,6 +219,19 @@ describe.skipIf(!uri)('API', () => {
       expect(people.find((p) => p.phone === phone(2))!.source).toBe('website');
       expect((await today(other)).people).toEqual([]);
     });
+    it('puts someone who just enquired above everyone else, once', async () => {
+      const call = await signedUp();
+      const code = await formOf(call);
+      await importCsv(call, Array.from({ length: 30 }, (_, i) => `P${i},${phone(50 + i)},referral,${day(2)},new`));
+      const { id } = (await today(call)).people[0];
+      await call('POST', `/people/${id}/contact`, { via: 'call' });
+      await db().collection('leads').updateOne({ state: 'waiting' }, { $set: { followUpAt: new Date(0) } });
+      await fill(code, { source: 'fb' });
+      const { people, moreReady } = await today(call);
+      expect(people.slice(0, 2).map((p) => [p.name, p.state])).toEqual([['Anu', 'ready'], [expect.any(String), 'waiting']]);
+      expect(new Set(people.map((p) => p.id)).size).toBe(people.length);
+      expect(people.length + moreReady).toBe(31);
+    });
     it('brings a past buyer back without losing the sale or saying they are known', async () => {
       const call = await signedUp();
       const code = await formOf(call);

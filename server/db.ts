@@ -166,6 +166,7 @@ async function createIndexes() {
       { key: { userId: 1, phoneKey: 1 }, unique: true },
       { key: { userId: 1, state: 1, score: -1, enquiredAt: -1, _id: 1 } },
       { key: { userId: 1, state: 1, followUpAt: 1 } },
+      { key: { userId: 1, state: 1, enquiredAt: -1 } },
       { key: { userId: 1, lastContactedAt: -1 } },
       { key: { userId: 1, status: 1, closedAt: -1 } },
     ]),

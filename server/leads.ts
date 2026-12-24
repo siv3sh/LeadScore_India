@@ -442,8 +442,9 @@ export async function getToday(user: UserDoc, extra: number): Promise<TodayView>
   tomorrow.setDate(tomorrow.getDate() + 1);
   const goal = user.dailyGoal + extra;
 
-  const [done, due, ready, readyTotal, total] = await Promise.all([
+  const [done, fresh, due, ready, readyTotal, total] = await Promise.all([
     collection.countDocuments({ userId, lastContactedAt: { $gte: today } }),
+    collection.find({ userId, state: 'ready', enquiredAt: { $gte: today } }).sort({ enquiredAt: -1 }).limit(goal).toArray(),
     collection
       .find({ userId, state: 'waiting', followUpAt: { $lt: tomorrow } })
       .sort({ followUpAt: 1 })
@@ -454,10 +455,14 @@ export async function getToday(user: UserDoc, extra: number): Promise<TodayView>
     collection.countDocuments({ userId }, { limit: 1 }),
   ]);
   const room = Math.max(0, goal - done - due.length);
+  // Whoever enquired today is still thinking about it, so they come first.
+  const isFresh = new Set(fresh.map((lead) => lead._id.toHexString()));
+  const firstReady = [...fresh, ...ready.filter((lead) => !isFresh.has(lead._id.toHexString()))];
+  const freshRoom = Math.min(room, fresh.length);
   return {
     done,
     goal,
-    people: [...due, ...ready.slice(0, room)].map(toView),
+    people: [...firstReady.slice(0, freshRoom), ...due, ...firstReady.slice(freshRoom, room)].map(toView),
     moreReady: Math.max(0, readyTotal - room),
     empty: total === 0,
   };
