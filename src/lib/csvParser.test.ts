@@ -546,6 +546,10 @@ describe('lists without column names', () => {
     expect(mapRowsToLeadsWithHeaders(headers, rows, mapping)[0]).toMatchObject({ name: 'Anjali', phone: '+91 98470 00001' });
   });
 
+  it('reads results from a Remarks column', () => {
+    expect(guessColumnMapping(['name', 'mobile', 'remarks']).status).toBe('remarks');
+  });
+
   it('finds the phone column when its name is unfamiliar', () => {
     const { headers, rows } = parseCSV('Party,Place,Cell\nAnjali,Kochi,9847000001');
     expect(guessColumnMapping(headers, rows)).toMatchObject({ name: 'party', phone: 'cell' });

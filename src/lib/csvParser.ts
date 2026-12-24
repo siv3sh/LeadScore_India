@@ -313,7 +313,7 @@ export function guessColumnMapping(headers: string[], rows: string[][] = []): Co
     last_contacted_at: findCol(['last_contact', 'last_touch', 'contacted_at', 'contacted_on', 'contact_date']) ?? undefined,
     order_value: findCol(['order_value', 'value', 'amount', 'revenue', 'aov']) ?? 'order_value',
     num_orders: findCol(['num_orders', 'orders', 'order_count', 'purchases']) ?? 'num_orders',
-    status: findCol(['status', 'stage', 'outcome', 'result']) ?? 'status',
+    status: findCol(['status', 'stage', 'outcome', 'result', 'remark', 'response', 'feedback']) ?? 'status',
   };
 }
 
