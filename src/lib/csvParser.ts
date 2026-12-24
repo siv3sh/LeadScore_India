@@ -12,6 +12,8 @@ export interface RawLead {
   /** Status as the file had it, when a sync has since replaced `status`. */
   imported_status?: string;
   snoozed_until?: string | null;
+  /** An earlier enquiry from the same person ended in a sale. */
+  bought_before?: boolean;
 }
 
 export const REQUIRED_COLUMNS = [
@@ -85,8 +87,20 @@ export function normalizeStatus(value: string): string {
 /** The words the upload screen tells people to use, mapped to stored values. */
 const STATUS_ALIASES: Record<string, string> = {
   converted: 'won',
+  bought: 'won',
+  purchased: 'won',
+  sold: 'won',
+  sale: 'won',
+  booked: 'won',
+  closed_won: 'won',
   not_converted: 'lost',
+  not_interested: 'lost',
+  rejected: 'lost',
+  closed_lost: 'lost',
   no_answer: 'no_response',
+  no_reply: 'no_response',
+  not_reachable: 'no_response',
+  rnr: 'no_response',
 };
 
 /** Keys are lowercased with everything but letters and digits removed. */
@@ -227,6 +241,10 @@ function parseQuotedText(text: string, delimiter: ',' | '\t'): string[][] | null
   return inQuotes ? null : records;
 }
 
+function looksLikePhone(value: string): boolean {
+  return /^[+\d][\d\s()-]*$/.test(value) && /^\d{10,13}$/.test(value.replace(/\D/g, ''));
+}
+
 export function parseCSV(text: string): { headers: string[]; rows: string[][] } {
   const lines = text.trim().split(/\r?\n/).filter((l) => l.trim().length > 0);
   if (lines.length === 0) throw new Error('CSV file is empty');
@@ -236,6 +254,10 @@ export function parseCSV(text: string): { headers: string[]; rows: string[][] } 
     parseQuotedText(text.trim(), delimiter) ??
     lines.map((line) => parseDelimitedLine(line, delimiter));
   const [headerRow = [], ...rows] = records;
+  // Copied contacts often start straight at the first person, with no header row.
+  if (headerRow.some(looksLikePhone)) {
+    return { headers: headerRow.map((_, i) => `column ${i + 1}`), rows: records };
+  }
   return { headers: headerRow.map((h) => h.toLowerCase()), rows };
 }
 
@@ -252,7 +274,8 @@ export interface ColumnMapping {
   status: string;
 }
 
-export function guessColumnMapping(headers: string[]): ColumnMapping {
+/** `rows` let the phone column be found by its contents when no header names it. */
+export function guessColumnMapping(headers: string[], rows: string[][] = []): ColumnMapping {
   const keys = headers.map((h) => h.toLowerCase().trim().replace(/[^a-z0-9]+/g, '_'));
 
   // Strictest match first, and candidates in priority order within each pass, so
@@ -273,10 +296,17 @@ export function guessColumnMapping(headers: string[]): ColumnMapping {
     return undefined;
   };
 
+  const sample = rows.slice(0, 20);
+  const phoneLike = headers.findIndex(
+    (_, i) => sample.length > 0 && sample.filter((row) => looksLikePhone(row[i] ?? '')).length > sample.length / 2
+  );
+  const phone =
+    findCol(['phone', 'mobile', 'whatsapp', 'number', 'contact']) ?? headers[phoneLike] ?? headers[1];
+
   return {
     lead_id: findCol(['lead_id', 'leadid', 'id']),
-    name: findCol(['name', 'customer', 'client']) ?? headers[0],
-    phone: findCol(['phone', 'mobile', 'number', 'contact']) ?? headers[1],
+    name: findCol(['name', 'customer', 'client']) ?? headers.find((h) => h !== phone) ?? headers[0],
+    phone,
     city: findCol(['city', 'location', 'town', 'district']),
     source: findCol(['source', 'channel', 'origin']) ?? 'source',
     created_at: findCol(['created_at', 'created', 'lead_date', 'enquiry_date', 'inquiry_date', 'date', 'timestamp']) ?? 'created_at',
@@ -328,8 +358,8 @@ export function mapRowsToLeadsWithHeaders(
       phone: getVal(idx.phone) || '',
       city: getVal(idx.city).trim(),
       source: normalizeSource(getVal(idx.source)),
-      created_at:
-        normalizeTimestamp(getVal(idx.created_at), createdMonthFirst) ?? new Date().toISOString(),
+      // Empty when missing or unreadable: guessing "today" would rank an old lead first.
+      created_at: normalizeTimestamp(getVal(idx.created_at), createdMonthFirst) ?? '',
       last_contacted_at: normalizeTimestamp(getVal(idx.last_contacted_at), contactedMonthFirst),
       order_value: parseNum(getVal(idx.order_value)),
       num_orders: parseInt(getVal(idx.num_orders)) || 0,
@@ -365,7 +395,7 @@ export function splitRepeatLeads(leads: RawLead[]): { leads: RawLead[]; repeats:
   return { leads: leads.filter(isKept), repeats: leads.filter((lead) => !isKept(lead)) };
 }
 
-/** Rows whose lead date is missing or unreadable, and so falls back to today. */
+/** Rows whose lead date is missing or unreadable. */
 export function countUnreadableDates(
   headers: string[],
   rows: string[][],

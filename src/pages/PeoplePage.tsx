@@ -1,0 +1,313 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { MessageCircle, Phone, Search } from 'lucide-react';
+import { displayName, historyText } from '@/components/PersonCard';
+import { Notice, Sheet, Spinner } from '@/components/ui';
+import { api, errorText } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
+import { formatSource, relativeDay, telLink, whatsappHref } from '@/lib/display';
+import { suggestedTemplate, whatsappTemplateMessage } from '@/lib/outreach';
+import type { LeadFilter, LeadView, Outcome } from '@/types';
+
+const FILTERS: { id: LeadFilter; label: string; empty: string }[] = [
+  { id: 'all', label: 'Everyone', empty: 'Nobody here yet.' },
+  { id: 'ready', label: 'To contact', empty: 'Everyone has been contacted.' },
+  { id: 'waiting', label: 'Follow-ups', empty: 'No follow-ups are waiting.' },
+  { id: 'bought', label: 'Bought', empty: 'Sales you mark show up here.' },
+  { id: 'closed', label: 'Closed', empty: 'Nobody is marked as not interested or unreachable.' },
+];
+
+interface Page {
+  people: LeadView[];
+  total: number;
+}
+
+export default function PeoplePage() {
+  const { account } = useAuth();
+  const [params, setParams] = useSearchParams();
+  const filter = FILTERS.find((f) => f.id === params.get('show')) ?? FILTERS[0];
+  const [search, setSearch] = useState('');
+  const [data, setData] = useState<Page | null>(null);
+  const [page, setPage] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState<LeadView | null>(null);
+
+  const fetchPage = useCallback(
+    (index: number) => api<Page>(`/people?filter=${filter.id}&page=${index}&q=${encodeURIComponent(search)}`),
+    [filter.id, search]
+  );
+
+  useEffect(() => {
+    let current = true;
+    // Waits for a pause in typing, and ignores answers that arrive late.
+    const timer = setTimeout(
+      () => {
+        fetchPage(0)
+          .then((first) => {
+            if (!current) return;
+            setData(first);
+            setPage(0);
+            setError(null);
+          })
+          .catch((err) => current && setError(errorText(err)));
+      },
+      search ? 250 : 0
+    );
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [fetchPage, search]);
+
+  async function loadMore() {
+    try {
+      const next = await fetchPage(page + 1);
+      setData((d) => d && { ...next, people: [...d.people, ...next.people] });
+      setPage(page + 1);
+    } catch (err) {
+      setError(errorText(err));
+    }
+  }
+
+  const replace = (lead: LeadView) =>
+    setData((d) => d && { ...d, people: d.people.map((p) => (p.id === lead.id ? lead : p)) });
+
+  if (!account) return null;
+  return (
+    <>
+      <div className="flex items-center justify-between gap-3 mb-4">
+        <h1 className="text-2xl font-semibold">People</h1>
+        <Link to="/add" className="btn-secondary">
+          Add people
+        </Link>
+      </div>
+      <div className="relative">
+        <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-500" aria-hidden="true" />
+        <input
+          type="search" value={search} onChange={(e) => setSearch(e.target.value)}
+          placeholder="Name, phone or city" aria-label="Search people" className="input-field pl-11"
+        />
+      </div>
+      <div className="flex gap-1 mt-3 -mx-4 px-4 overflow-x-auto" role="group" aria-label="Show">
+        {FILTERS.map(({ id, label }) => (
+          <button
+            key={id}
+            aria-pressed={id === filter.id}
+            onClick={() => setParams(id === 'all' ? {} : { show: id }, { replace: true })}
+            className={`shrink-0 min-h-11 px-3 font-medium border-b-[3px] ${
+              id === filter.id ? 'border-blue-600 text-blue-700' : 'border-transparent text-slate-700 hover:text-ink'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {error && <div className="mt-4"><Notice tone="error">{error}</Notice></div>}
+      {!data && !error && <Spinner />}
+      {data && data.people.length === 0 && (
+        <p className="py-10 text-slate-700">{search ? `Nobody matches “${search}”.` : filter.empty}</p>
+      )}
+      {data && data.people.length > 0 && (
+        <>
+          <ul className="card mt-4 divide-y divide-line">
+            {data.people.map((lead) => (
+              <PersonRow key={lead.id} lead={lead} account={account} onEdit={() => setEditing(lead)} onChanged={replace} onError={setError} />
+            ))}
+          </ul>
+          <div className="mt-4 flex items-center justify-between gap-4">
+            <p className="text-base text-slate-700">
+              {data.people.length.toLocaleString('en-IN')} of {data.total.toLocaleString('en-IN')}
+            </p>
+            {data.people.length < data.total && (
+              <button onClick={() => void loadMore()} className="btn-secondary">
+                Show more
+              </button>
+            )}
+          </div>
+        </>
+      )}
+
+      {editing && (
+        <EditSheet
+          lead={editing}
+          onClose={() => setEditing(null)}
+          onSaved={(lead) => {
+            replace(lead);
+            setEditing(null);
+          }}
+          onDeleted={() => {
+            setData((d) => d && { total: d.total - 1, people: d.people.filter((p) => p.id !== editing.id) });
+            setEditing(null);
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function PersonRow({ lead, account, onEdit, onChanged, onError }: {
+  lead: LeadView;
+  account: { businessName: string; language: 'en' | 'hi' | 'ml'; customMessage: string | null };
+  onEdit: () => void;
+  onChanged: (lead: LeadView) => void;
+  onError: (message: string) => void;
+}) {
+  const message = whatsappTemplateMessage(
+    suggestedTemplate(lead, Boolean(account.customMessage)),
+    account.language, lead.name, account.businessName, account.customMessage
+  );
+  const chat = lead.demo ? null : whatsappHref(lead.phone, message);
+  const call = lead.demo ? null : telLink(lead.phone);
+  const record = (via: 'whatsapp' | 'call') => () => {
+    // A finished sale stays a sale when you message them again.
+    if (lead.state === 'done') return;
+    api<LeadView>(`/people/${lead.id}/contact`, { method: 'POST', body: { via } })
+      .then(onChanged)
+      .catch((err) => onError(errorText(err)));
+  };
+  return (
+    <li className="flex items-center gap-1 pr-2">
+      <button onClick={onEdit} className="flex-1 min-w-0 text-left px-4 py-3 hover:text-blue-700">
+        <span className="block font-semibold truncate">{displayName(lead)}</span>
+        <span className="block text-base text-slate-700 truncate">
+          {historyText(lead)}
+          {lead.state === 'waiting' && lead.followUpAt && `. Back ${relativeDay(lead.followUpAt)}`}
+        </span>
+      </button>
+      {chat && (
+        <a href={chat} target="_blank" rel="noopener noreferrer" onClick={record('whatsapp')} aria-label={`WhatsApp ${displayName(lead)}`} className="p-3 text-chat hover:bg-chat-light rounded-lg">
+          <MessageCircle className="w-6 h-6" />
+        </a>
+      )}
+      {call && (
+        <a href={call} onClick={record('call')} aria-label={`Call ${displayName(lead)}`} className="p-3 text-blue-700 hover:bg-blue-50 rounded-lg">
+          <Phone className="w-6 h-6" />
+        </a>
+      )}
+    </li>
+  );
+}
+
+type Result = 'keep' | 'later' | 'bought' | 'not_interested' | 'reopen';
+
+function EditSheet({ lead, onClose, onSaved, onDeleted }: {
+  lead: LeadView;
+  onClose: () => void;
+  onSaved: (lead: LeadView) => void;
+  onDeleted: () => void;
+}) {
+  const [form, setForm] = useState({ name: lead.name, phone: lead.phone, city: lead.city, note: lead.note });
+  const [result, setResult] = useState<Result>('keep');
+  const [amount, setAmount] = useState('');
+  const [days, setDays] = useState(3);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const field = (key: keyof typeof form) => ({
+    id: `person-${key}`,
+    value: form[key],
+    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm({ ...form, [key]: e.target.value }),
+    className: 'input-field',
+  });
+
+  async function run(action: () => Promise<void>) {
+    setBusy(true);
+    setError(null);
+    try {
+      await action();
+    } catch (err) {
+      setError(errorText(err));
+      setBusy(false);
+    }
+  }
+
+  const save = () =>
+    run(async () => {
+      let saved = await api<LeadView>(`/people/${lead.id}`, { method: 'PATCH', body: form });
+      if (result !== 'keep') {
+        const outcome: Outcome =
+          result === 'bought'
+            ? { type: 'bought', amount: amount ? Number(amount) : null }
+            : result === 'later' ? { type: 'later', days } : { type: result };
+        saved = await api<LeadView>(`/people/${lead.id}/outcome`, { method: 'POST', body: outcome });
+      }
+      onSaved(saved);
+    });
+  const remove = () =>
+    run(async () => {
+      await api(`/people/${lead.id}`, { method: 'DELETE' });
+      onDeleted();
+    });
+
+  return (
+    <Sheet title={displayName(lead)} onClose={onClose}>
+      <form
+        className="space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <p className="text-slate-700">
+          {formatSource(lead.source)}. {historyText(lead)}.
+        </p>
+        {error && <Notice tone="error">{error}</Notice>}
+        <div>
+          <label htmlFor="person-result" className="field-label">What happened</label>
+          <select id="person-result" value={result} onChange={(e) => setResult(e.target.value as Result)} className="input-field">
+            <option value="keep">No change</option>
+            <option value="later">Follow up later</option>
+            <option value="bought">Bought</option>
+            <option value="not_interested">Not interested</option>
+            {lead.state !== 'ready' && <option value="reopen">Put back on the list</option>}
+          </select>
+        </div>
+        {result === 'bought' && (
+          <div>
+            <label htmlFor="person-amount" className="field-label">Sale amount in ₹ (optional)</label>
+            <input id="person-amount" type="number" inputMode="numeric" min={0} value={amount} onChange={(e) => setAmount(e.target.value)} className="input-field" />
+          </div>
+        )}
+        {result === 'later' && (
+          <div>
+            <label htmlFor="person-days" className="field-label">Days from today</label>
+            <input id="person-days" type="number" inputMode="numeric" min={1} max={365} required value={days || ''} onChange={(e) => setDays(Number(e.target.value))} className="input-field" />
+          </div>
+        )}
+        <div>
+          <label htmlFor="person-note" className="field-label">Note</label>
+          <textarea rows={2} maxLength={1000} placeholder="Wants the blue one, call after 6" {...field('note')} />
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label htmlFor="person-name" className="field-label">Name</label>
+            <input maxLength={120} {...field('name')} />
+          </div>
+          <div>
+            <label htmlFor="person-city" className="field-label">City</label>
+            <input maxLength={80} {...field('city')} />
+          </div>
+        </div>
+        <div>
+          <label htmlFor="person-phone" className="field-label">Phone</label>
+          <input type="tel" required maxLength={30} {...field('phone')} />
+        </div>
+        <button disabled={busy} className="btn-primary w-full">Save</button>
+      </form>
+      <div className="mt-3 text-center">
+        {confirming ? (
+          <p>
+            Delete {displayName(lead)} for good?{' '}
+            <button onClick={() => void remove()} disabled={busy} className="min-h-11 px-2 font-semibold text-red-700 underline underline-offset-4">Delete</button>
+            <button onClick={() => setConfirming(false)} className="min-h-11 px-2 underline underline-offset-4">Keep</button>
+          </p>
+        ) : (
+          <button onClick={() => setConfirming(true)} className="min-h-11 px-2 text-red-700 underline underline-offset-4">
+            Delete this person
+          </button>
+        )}
+      </div>
+    </Sheet>
+  );
+}

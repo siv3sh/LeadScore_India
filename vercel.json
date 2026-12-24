@@ -3,37 +3,67 @@
   "redirects": [
     {
       "source": "/",
-      "has": [{ "type": "host", "value": "leadscore.sivesh-pb.com" }],
+      "has": [
+        {
+          "type": "host",
+          "value": "leadscore.sivesh-pb.com"
+        }
+      ],
       "destination": "https://leadscore.nuential.com/",
       "permanent": true
     },
     {
       "source": "/:path*",
-      "has": [{ "type": "host", "value": "leadscore.sivesh-pb.com" }],
+      "has": [
+        {
+          "type": "host",
+          "value": "leadscore.sivesh-pb.com"
+        }
+      ],
       "destination": "https://leadscore.nuential.com/:path*",
       "permanent": true
     },
     {
       "source": "/",
-      "has": [{ "type": "host", "value": "leadai.sivesh-pb.com" }],
+      "has": [
+        {
+          "type": "host",
+          "value": "leadai.sivesh-pb.com"
+        }
+      ],
       "destination": "https://leadscore.nuential.com/",
       "permanent": true
     },
     {
       "source": "/:path*",
-      "has": [{ "type": "host", "value": "leadai.sivesh-pb.com" }],
+      "has": [
+        {
+          "type": "host",
+          "value": "leadai.sivesh-pb.com"
+        }
+      ],
       "destination": "https://leadscore.nuential.com/:path*",
       "permanent": true
     },
     {
       "source": "/",
-      "has": [{ "type": "host", "value": "leadscoredev.sivesh-pb.com" }],
+      "has": [
+        {
+          "type": "host",
+          "value": "leadscoredev.sivesh-pb.com"
+        }
+      ],
       "destination": "https://leadscoredev.nuential.com/",
       "permanent": true
     },
     {
       "source": "/:path*",
-      "has": [{ "type": "host", "value": "leadscoredev.sivesh-pb.com" }],
+      "has": [
+        {
+          "type": "host",
+          "value": "leadscoredev.sivesh-pb.com"
+        }
+      ],
       "destination": "https://leadscoredev.nuential.com/:path*",
       "permanent": true
     }
@@ -42,22 +72,63 @@
     {
       "source": "/(.*)",
       "headers": [
-        { "key": "X-Content-Type-Options", "value": "nosniff" },
-        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
-        { "key": "X-Frame-Options", "value": "DENY" },
-        { "key": "Strict-Transport-Security", "value": "max-age=31536000" },
-        { "key": "Permissions-Policy", "value": "camera=(), microphone=(), geolocation=()" }
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        },
+        {
+          "key": "Strict-Transport-Security",
+          "value": "max-age=31536000"
+        },
+        {
+          "key": "Permissions-Policy",
+          "value": "camera=(), microphone=(), geolocation=()"
+        }
       ]
     },
     {
       "source": "/sitemap.xml",
-      "headers": [{ "key": "Content-Type", "value": "application/xml; charset=utf-8" }]
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/xml; charset=utf-8"
+        }
+      ]
+    },
+    {
+      "source": "/assets/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
     }
   ],
   "rewrites": [
     {
-      "source": "/((?!assets/|robots\\.txt|sitemap\\.xml|og\\.jpg|og\\.svg|share-card\\.jpg|favicon\\.svg|screenshots/|googleae5485722e48063f\\.html).*)",
+      "source": "/api/(.*)",
+      "destination": "/api"
+    },
+    {
+      "source": "/((?!api/|assets/|robots\\.txt|sitemap\\.xml|manifest\\.webmanifest|icon-\\d+\\.png|og\\.jpg|og\\.svg|share-card\\.jpg|favicon\\.svg|googleae5485722e48063f\\.html).*)",
       "destination": "/index.html"
     }
-  ]
+  ],
+  "regions": [
+    "bom1"
+  ],
+  "functions": {
+    "api/index.ts": {
+      "maxDuration": 60
+    }
+  }
 }

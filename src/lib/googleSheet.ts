@@ -1,4 +1,4 @@
-import type { ColumnMapping } from '@/lib/csvParser';
+import type { ColumnMapping } from './csvParser.js';
 
 /** Upload file_name prefix so we can replace the previous sync without stacking quota. */
 export const SHEET_SYNC_FILE_PREFIX = 'google-sheet-sync';

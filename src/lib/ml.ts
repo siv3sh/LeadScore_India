@@ -1,6 +1,6 @@
-import type { Priority } from '@/types';
-import { RESOLVED_STATUSES, SOURCES, type RawLead } from './csvParser';
-import { formatSource } from './display';
+import type { Priority } from '../types/index.js';
+import { RESOLVED_STATUSES, SOURCES, type RawLead } from './csvParser.js';
+import { formatSource } from './display.js';
 
 export interface ScoredLead extends RawLead {
   conversion_probability: number;
@@ -61,6 +61,9 @@ const PRIOR_STRENGTH = 15;
 /** Fewest past results from one source before its rate is quoted as a reason. */
 const MIN_ROWS_FOR_REASON = 5;
 
+/** The newest results say most about the next lead, and more only cost time. */
+const MAX_TRAINING_ROWS = 5000;
+
 const DAY_MS = 86400000;
 
 /**
@@ -72,13 +75,16 @@ const SOURCE_PRIOR: Record<string, number> = { referral: 1, walkin: 0.6 };
 /**
  * Lead age is set here rather than learned. Settled leads are always older than
  * the open ones being ranked, so a model given their age learns about when they
- * were entered and then guesses wildly for a fresh lead. Settled leads get no
- * adjustment: their age today says nothing about the moment they decided.
+ * were entered and then guesses wildly for a fresh lead. Closed leads are not
+ * ranked. Someone who has not replied can still be called again, so they are
+ * aged like anyone else and placed behind people nobody has tried yet.
  */
 function recencyFor(lead: RawLead, ageDays: number): number {
-  if (RESOLVED_STATUS_SET.has(lead.status)) return 0;
-  if (ageDays <= 7) return 0.4;
-  return ageDays > 90 ? -0.6 : 0;
+  if (lead.status === 'won' || lead.status === 'lost') return 0;
+  const noReply = lead.status === 'no_response' ? -0.4 : 0;
+  if (!lead.created_at) return noReply;
+  if (ageDays <= 7) return noReply + 0.4;
+  return noReply + (ageDays > 90 ? -0.6 : 0);
 }
 
 /** Drops age (the first feature) from what the model may learn; see recencyFor. */
@@ -87,7 +93,7 @@ function learnable(features: number[]): number[] {
 }
 
 function priorFor(lead: RawLead): number {
-  return SOURCE_PRIOR[lead.source.toLowerCase().trim()] ?? 0;
+  return (SOURCE_PRIOR[lead.source.toLowerCase().trim()] ?? 0) + (lead.bought_before ? 1 : 0);
 }
 
 function parseDate(value: string | null): number | null {
@@ -433,14 +439,15 @@ function reasonBuilder(pastLeads: RawLead[]): (lead: RawLead) => string {
 
   return (lead) => {
     const parts: string[] = [];
+    if (lead.bought_before) parts.push('bought from you before');
     const past = bySource.get(lead.source);
     if (past && past.total >= MIN_ROWS_FOR_REASON && won > 0) {
       const average = Math.round((won / pastLeads.length) * 100);
       parts.push(
-        `${past.won} of ${past.total} past ${formatSource(lead.source)} leads converted (all sources: ${average}%)`
+        `${past.won} of ${past.total} past ${formatSource(lead.source)} enquiries bought (${average}% overall)`
       );
-    } else if (priorFor(lead) > 0) {
-      parts.push(`${formatSource(lead.source)} leads usually convert better`);
+    } else if (SOURCE_PRIOR[lead.source]) {
+      parts.push(`${formatSource(lead.source)} enquiries usually buy more often`);
     }
 
     const created = parseDate(lead.created_at);
@@ -485,18 +492,28 @@ function detectOutcomeLeakage(labeled: RawLead[]): boolean {
 /**
  * Ranks `rawLeads`. `history` holds settled leads from earlier uploads: they
  * teach the model what has worked for this business but are not ranked again.
+ * `now` is the moment lead age is measured from.
  */
-export function scoreLeads(rawLeads: RawLead[], history: RawLead[] = []): ScoringResult {
+export function scoreLeads(
+  rawLeads: RawLead[],
+  history: RawLead[] = [],
+  now?: number
+): ScoringResult {
   const warnings: string[] = [];
   const allLeads = [...rawLeads, ...history];
-  const referenceTime = referenceTimeFor(allLeads);
+  const referenceTime = now ?? referenceTimeFor(allLeads);
   const features = allLeads.map((lead) => engineerFeatures(lead, referenceTime));
 
-  const labeledRows: number[] = [];
+  let labeledRows: number[] = [];
   for (let i = 0; i < allLeads.length; i++) {
     if (RESOLVED_STATUS_SET.has(allLeads[i].status)) labeledRows.push(i);
   }
   const reasonFor = reasonBuilder(labeledRows.map((i) => allLeads[i]));
+  if (labeledRows.length > MAX_TRAINING_ROWS) {
+    labeledRows = labeledRows
+      .sort((a, b) => allLeads[b].created_at.localeCompare(allLeads[a].created_at))
+      .slice(0, MAX_TRAINING_ROWS);
+  }
 
   const unlabeledCount = rawLeads.filter((lead) => !RESOLVED_STATUS_SET.has(lead.status)).length;
   if (unlabeledCount > 0) {
@@ -616,8 +633,8 @@ function scoreWithoutTraining(
     let score = 0.5;
     if (lead.source === 'referral') score += 0.15;
     else if (lead.source === 'walkin') score += 0.1;
-    if (ageDays <= 7) score += 0.1;
-    else if (ageDays > 90) score -= 0.15;
+    if (lead.bought_before) score += 0.2;
+    score += recencyFor(lead, ageDays) * 0.25;
     return Math.min(0.95, Math.max(0.05, score));
   });
 

@@ -1,0 +1,348 @@
+import './timezone.js';
+import { gunzipSync } from 'node:zlib';
+import { Hono, type Context } from 'hono';
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
+import { guessColumnMapping, parseCSV, type ColumnMapping } from '../src/lib/csvParser.js';
+import { PLANS, type Account, type Outcome, type PlanType, type SubStatus } from '../src/types/index.js';
+import { listAccounts, listActions, overridePlan } from './admin.js';
+import * as auth from './auth.js';
+import { activateFromPayment, createOrder, handleWebhook } from './billing.js';
+import { users, type UserDoc } from './db.js';
+import { email, objectId, password, text, UserError } from './input.js';
+import * as people from './leads.js';
+import { usedThisMonth } from './plan.js';
+import { connectSheet, downloadSheet, syncSheet } from './sheets.js';
+
+const COOKIE = 'leadscore_session';
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+
+type App = { Variables: { user: UserDoc } };
+type Body = Record<string, unknown>;
+
+export const app = new Hono<App>().basePath('/api');
+
+function toAccount(user: UserDoc): Account {
+  return {
+    email: user.email,
+    businessName: user.businessName,
+    isAdmin: user.isAdmin,
+    plan: user.plan,
+    planStatus: user.planStatus,
+    trialEndsAt: user.trialEndsAt?.toISOString() ?? null,
+    periodEndsAt: user.periodEndsAt?.toISOString() ?? null,
+    usedThisMonth: usedThisMonth(user),
+    dailyGoal: user.dailyGoal,
+    language: user.language,
+    customMessage: user.customMessage,
+    sheet: user.sheet && {
+      url: user.sheet.url,
+      syncedAt: user.sheet.syncedAt?.toISOString() ?? null,
+      error: user.sheet.error,
+    },
+  };
+}
+
+async function readBody(c: Context): Promise<Body> {
+  const body = await c.req.json().catch(() => null);
+  if (!body || typeof body !== 'object') throw new UserError('That request could not be read.');
+  return body as Body;
+}
+
+async function startSession(c: Context, userId: UserDoc['_id']) {
+  setCookie(c, COOKIE, await auth.createSession(userId), {
+    path: '/',
+    httpOnly: true,
+    sameSite: 'Lax',
+    secure: process.env.NODE_ENV === 'production',
+    maxAge: auth.SESSION_DAYS * 86400,
+  });
+  const user = await (await users()).findOne({ _id: userId });
+  return c.json(toAccount(user!));
+}
+
+const clientIp = (c: Context) => c.req.header('x-real-ip') ?? 'local';
+
+app.onError((err, c) => {
+  if (err instanceof UserError) return c.json({ error: err.message }, err.status);
+  console.error(c.req.method, c.req.path, err);
+  return c.json({ error: 'Something went wrong on our side. Please try again.' }, 500);
+});
+app.notFound((c) => c.json({ error: 'Not found' }, 404));
+
+app.post('/billing/webhook', async (c) => {
+  const { status } = await handleWebhook(await c.req.text(), c.req.header('x-razorpay-signature') ?? '');
+  return c.json({}, status);
+});
+
+// Other websites must not be able to act with a signed-in person's cookie.
+app.use(async (c, next) => {
+  const origin = c.req.header('origin');
+  const host = c.req.header('x-forwarded-host') ?? c.req.header('host');
+  if (c.req.method !== 'GET' && origin && new URL(origin).host !== host) {
+    throw new UserError('That request came from another site.', 403);
+  }
+  c.header('Cache-Control', 'no-store');
+  await next();
+});
+
+// --- Without signing in ---
+
+app.post('/auth/signup', async (c) => {
+  const body = await readBody(c);
+  const businessName = text(body.businessName, 80);
+  if (!businessName) throw new UserError('Enter your business name.');
+  await auth.limitAttempts(`signup:${clientIp(c)}`, 20, 60);
+  return startSession(c, await auth.signUp(email(body.email), password(body.password), businessName));
+});
+
+app.post('/auth/login', async (c) => {
+  const body = await readBody(c);
+  const address = email(body.email);
+  await auth.limitAttempts(`login:${address}`, 10, 15);
+  await auth.limitAttempts(`login-ip:${clientIp(c)}`, 50, 15);
+  return startSession(c, await auth.signIn(address, typeof body.password === 'string' ? body.password.slice(0, 200) : ''));
+});
+
+app.post('/auth/logout', async (c) => {
+  await auth.endSession(getCookie(c, COOKIE));
+  deleteCookie(c, COOKIE, { path: '/' });
+  return c.json({});
+});
+
+app.post('/auth/forgot', async (c) => {
+  const address = email((await readBody(c)).email);
+  await auth.limitAttempts(`forgot:${address}`, 5, 60);
+  await auth.limitAttempts(`forgot-ip:${clientIp(c)}`, 20, 60);
+  await auth.requestReset(address);
+  return c.json({});
+});
+
+app.post('/auth/reset', async (c) => {
+  const body = await readBody(c);
+  return startSession(c, await auth.resetPassword(text(body.token, 100), password(body.password)));
+});
+
+// Null rather than an error: visitors ask this on every page load.
+app.get('/me', async (c) => {
+  const user = await auth.userForSession(getCookie(c, COOKIE));
+  return c.json(user && toAccount(user));
+});
+
+// --- Signed in ---
+
+app.use(async (c, next) => {
+  const user = await auth.userForSession(getCookie(c, COOKIE));
+  if (!user) throw new UserError('Please sign in again.', 401);
+  c.set('user', user);
+  await next();
+});
+
+app.patch('/me', async (c) => {
+  const body = await readBody(c);
+  const changes: Partial<UserDoc> = {};
+  if ('businessName' in body) {
+    changes.businessName = text(body.businessName, 80);
+    if (!changes.businessName) throw new UserError('Enter your business name.');
+  }
+  if ('dailyGoal' in body) {
+    const goal = Number(body.dailyGoal);
+    if (!Number.isInteger(goal) || goal < 5 || goal > 100) throw new UserError('Choose between 5 and 100 people a day.');
+    changes.dailyGoal = goal;
+  }
+  if (body.language === 'en' || body.language === 'hi' || body.language === 'ml') changes.language = body.language;
+  if ('customMessage' in body) changes.customMessage = text(body.customMessage, 500) || null;
+  if (Object.keys(changes).length > 0) {
+    await (await users()).updateOne({ _id: c.var.user._id }, { $set: changes });
+  }
+  return c.json(toAccount({ ...c.var.user, ...changes }));
+});
+
+app.post('/me/password', async (c) => {
+  const body = await readBody(c);
+  await auth.limitAttempts(`password:${c.var.user._id.toHexString()}`, 10, 15);
+  await auth.changePassword(c.var.user, text(body.current, 200), password(body.next));
+  return startSession(c, c.var.user._id);
+});
+
+app.post('/me/delete', async (c) => {
+  const body = await readBody(c);
+  await auth.limitAttempts(`password:${c.var.user._id.toHexString()}`, 10, 15);
+  await auth.deleteAccount(c.var.user, typeof body.password === 'string' ? body.password.slice(0, 200) : '');
+  deleteCookie(c, COOKIE, { path: '/' });
+  return c.json({});
+});
+
+app.get('/today', async (c) => {
+  const extra = Math.min(200, Math.max(0, Math.trunc(Number(c.req.query('extra'))) || 0));
+  return c.json(await people.getToday(c.var.user, extra));
+});
+
+app.get('/results', async (c) => c.json(await people.getResults(c.var.user)));
+
+app.get('/people', async (c) => {
+  const filter = c.req.query('filter') ?? 'all';
+  if (!people.isLeadFilter(filter)) throw new UserError('That filter does not exist.');
+  const page = Math.min(2000, Math.max(0, Math.trunc(Number(c.req.query('page'))) || 0));
+  return c.json(await people.listLeads(c.var.user, filter, text(c.req.query('q'), 60), page));
+});
+
+function personFields(body: Body) {
+  return {
+    name: text(body.name, 120),
+    phone: text(body.phone, 30),
+    city: text(body.city, 80),
+    note: text(body.note, 1000),
+  };
+}
+
+app.post('/people', async (c) => {
+  const body = await readBody(c);
+  return c.json(await people.addLead(c.var.user, { ...personFields(body), source: text(body.source, 60) }));
+});
+
+app.get('/people/export', (c) => {
+  const chunks = people.exportCsv(c.var.user);
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream({
+    async pull(controller) {
+      const { value, done } = await chunks.next();
+      if (done) controller.close();
+      else controller.enqueue(encoder.encode(value));
+    },
+  });
+  return c.body(stream, 200, {
+    'Content-Type': 'text/csv; charset=utf-8',
+    'Content-Disposition': 'attachment; filename="leadscore-people.csv"',
+  });
+});
+
+app.post('/people/sample', async (c) => {
+  await people.addDemoLeads(c.var.user);
+  return c.json({});
+});
+
+app.delete('/people/sample', async (c) => {
+  await people.removeDemoLeads(c.var.user);
+  return c.json({});
+});
+
+app.patch('/people/:id', async (c) =>
+  c.json(await people.editLead(c.var.user, objectId(c.req.param('id')), personFields(await readBody(c))))
+);
+
+app.delete('/people/:id', async (c) => {
+  await people.deleteLead(c.var.user, objectId(c.req.param('id')));
+  return c.json({});
+});
+
+app.post('/people/:id/contact', async (c) => {
+  const via = (await readBody(c)).via === 'call' ? 'call' : 'whatsapp';
+  return c.json(await people.recordContact(c.var.user, objectId(c.req.param('id')), via));
+});
+
+app.post('/people/:id/outcome', async (c) =>
+  c.json(await people.recordOutcome(c.var.user, objectId(c.req.param('id')), readOutcome(await readBody(c))))
+);
+
+app.post('/people/:id/undo', async (c) =>
+  c.json(await people.undoLast(c.var.user, objectId(c.req.param('id'))))
+);
+
+function readOutcome(body: Body): Outcome {
+  switch (body.type) {
+    case 'bought': {
+      if (body.amount === null || body.amount === undefined) return { type: 'bought', amount: null };
+      const amount = Number(body.amount);
+      if (!Number.isFinite(amount) || amount < 0 || amount > 1e9) throw new UserError('Enter the amount in rupees.');
+      return { type: 'bought', amount: Math.round(amount) };
+    }
+    case 'later': {
+      const days = Number(body.days);
+      if (!Number.isInteger(days) || days < 1 || days > 365) throw new UserError('Choose when to follow up.');
+      return { type: 'later', days };
+    }
+    case 'not_interested':
+    case 'no_answer':
+    case 'reopen':
+      return { type: body.type };
+    default:
+      throw new UserError('Choose what happened.');
+  }
+}
+
+function readMapping(value: unknown): ColumnMapping {
+  const given = (value && typeof value === 'object' ? value : {}) as Body;
+  const column = (key: string) => (typeof given[key] === 'string' ? (given[key] as string).slice(0, 200) : '');
+  const mapping = {
+    name: column('name'),
+    phone: column('phone'),
+    city: column('city'),
+    source: column('source'),
+    created_at: column('created_at'),
+    status: column('status'),
+    order_value: '',
+    num_orders: '',
+  };
+  if (!mapping.phone) throw new UserError('Choose which column holds the phone number.');
+  return mapping;
+}
+
+/** Lists arrive gzipped, which keeps a big one within the host's request limit. */
+app.post('/import', async (c) => {
+  const packed = Buffer.from(await c.req.arrayBuffer());
+  let body: Body;
+  try {
+    const json = c.req.header('x-packed') ? gunzipSync(packed, { maxOutputLength: MAX_UPLOAD_BYTES * 2 }) : packed;
+    body = JSON.parse(json.toString('utf8'));
+  } catch {
+    throw new UserError('That list could not be read. It may be larger than 10 MB.', 413);
+  }
+  if (typeof body.csv !== 'string') throw new UserError('No list was received.');
+  return c.json(await people.importLeads(c.var.user, body.csv, readMapping(body.mapping)));
+});
+
+app.post('/sheet/preview', async (c) => {
+  const { headers, rows } = parseCSV(await downloadSheet(text((await readBody(c)).url, 500)));
+  return c.json({ headers, rows: rows.slice(0, 20), total: rows.length, mapping: guessColumnMapping(headers, rows) });
+});
+
+app.put('/sheet', async (c) => {
+  const body = await readBody(c);
+  return c.json(await connectSheet(c.var.user, text(body.url, 500), readMapping(body.mapping)));
+});
+
+app.post('/sheet/sync', async (c) => c.json(await syncSheet(c.var.user)));
+
+app.delete('/sheet', async (c) => {
+  await (await users()).updateOne({ _id: c.var.user._id }, { $set: { sheet: null } });
+  return c.json({});
+});
+
+app.post('/billing/order', async (c) => c.json(await createOrder(c.var.user, text((await readBody(c)).plan, 20))));
+
+app.post('/billing/verify', async (c) => {
+  await activateFromPayment(text((await readBody(c)).paymentId, 60), c.var.user);
+  const user = await (await users()).findOne({ _id: c.var.user._id });
+  return c.json(toAccount(user!));
+});
+
+// --- Admin ---
+
+app.use('/admin/*', async (c, next) => {
+  if (!c.var.user.isAdmin) throw new UserError('Not found', 404);
+  await next();
+});
+
+app.get('/admin/accounts', async (c) => c.json(await listAccounts()));
+app.get('/admin/actions', async (c) => c.json(await listActions()));
+app.post('/admin/accounts/:id/plan', async (c) => {
+  const body = await readBody(c);
+  const plan = PLANS.find((p) => p.id === body.plan)?.id as PlanType | undefined;
+  const statuses: SubStatus[] = ['active', 'inactive', 'past_due', 'cancelled'];
+  const status = statuses.find((s) => s === body.status);
+  if (!plan || !status) throw new UserError('Choose a plan and a status.');
+  await overridePlan(c.var.user, objectId(c.req.param('id')), {
+    plan, status, durationDays: Number(body.durationDays), note: text(body.note, 500),
+  });
+  return c.json({});
+});

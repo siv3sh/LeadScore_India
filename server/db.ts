@@ -1,0 +1,159 @@
+import { MongoClient, type Collection, type Db, type ObjectId } from 'mongodb';
+import type { ColumnMapping } from '../src/lib/csvParser.js';
+import type { PlanSource, PlanType, Priority, SubStatus } from '../src/types/index.js';
+
+export interface UserDoc {
+  _id: ObjectId;
+  email: string;
+  passwordHash: string;
+  businessName: string;
+  isAdmin: boolean;
+  createdAt: Date;
+  plan: PlanType;
+  planStatus: SubStatus;
+  planSource: PlanSource | null;
+  trialEndsAt: Date | null;
+  periodEndsAt: Date | null;
+  /** Payments already turned into plan time, so each one counts once. */
+  appliedPayments: string[];
+  /** New people added this calendar month. */
+  usage: { month: string; count: number };
+  dailyGoal: number;
+  language: 'en' | 'hi' | 'ml';
+  customMessage: string | null;
+  sheet: SheetConnection | null;
+  rankedAt: Date | null;
+}
+
+export interface SheetConnection {
+  url: string;
+  mapping: ColumnMapping;
+  syncedAt: Date | null;
+  error: string | null;
+}
+
+/**
+ * ready: not contacted yet. waiting: contacted, comes back on followUpAt.
+ * done: bought, not interested, or no reply after several tries.
+ */
+export type LeadState = 'ready' | 'waiting' | 'done';
+export type LeadStatus = 'new' | 'contacted' | 'no_response' | 'won' | 'lost';
+
+export interface LeadProgress {
+  status: LeadStatus;
+  state: LeadState;
+  followUpAt: Date | null;
+  lastContactedAt: Date | null;
+  lastVia: 'whatsapp' | 'call' | null;
+  attempts: number;
+  closedAt: Date | null;
+  saleAmount: number | null;
+}
+
+export interface LeadDoc extends LeadProgress {
+  _id: ObjectId;
+  userId: ObjectId;
+  /** Last ten digits. One record per person per business. */
+  phoneKey: string;
+  phone: string;
+  name: string;
+  city: string;
+  source: string;
+  note: string;
+  enquiredAt: Date | null;
+  boughtBefore: boolean;
+  /** Status as the file or Sheet last had it, to notice when it changes there. */
+  importedStatus: LeadStatus | null;
+  score: number;
+  priority: Priority;
+  reason: string;
+  /** State before the last action, for Undo. */
+  undo: LeadProgress | null;
+  demo: boolean;
+  createdAt: Date;
+}
+
+export interface SessionDoc {
+  _id: string;
+  userId: ObjectId;
+  expiresAt: Date;
+}
+
+export interface PaymentDoc {
+  _id: string;
+  userId: ObjectId;
+  plan: string;
+  amountPaise: number;
+  createdAt: Date;
+}
+
+export interface AdminActionDoc {
+  _id: ObjectId;
+  adminId: ObjectId;
+  userId: ObjectId;
+  oldValue: Record<string, unknown>;
+  newValue: Record<string, unknown>;
+  note: string;
+  createdAt: Date;
+}
+
+// Kept across requests: a warm serverless function reuses its connection.
+let connection: Promise<Db> | null = null;
+
+export function getDb(): Promise<Db> {
+  if (!connection) {
+    const uri = process.env.MONGODB_URI;
+    if (!uri) throw new Error('MONGODB_URI is not set');
+    connection = new MongoClient(uri, { maxPoolSize: 5, serverSelectionTimeoutMS: 8000 })
+      .connect()
+      .then((client) => client.db(process.env.MONGODB_DB || 'leadscore'));
+    // A failed connection must not be remembered, or every later request fails too.
+    connection.catch(() => {
+      connection = null;
+    });
+  }
+  return connection;
+}
+
+async function collection<T extends object>(name: string): Promise<Collection<T>> {
+  return (await getDb()).collection<T>(name);
+}
+
+export const users = () => collection<UserDoc>('users');
+export const leads = () => collection<LeadDoc>('leads');
+export const sessions = () => collection<SessionDoc>('sessions');
+export const resetTokens = () => collection<SessionDoc>('resetTokens');
+export const payments = () => collection<PaymentDoc>('payments');
+export const adminActions = () => collection<AdminActionDoc>('adminActions');
+export const attempts = () =>
+  collection<{ _id: string; count: number; expiresAt: Date }>('attempts');
+
+let indexes: Promise<unknown> | null = null;
+
+/** Awaited before the first writes that rely on uniqueness. */
+export function ensureIndexes(): Promise<unknown> {
+  indexes ??= createIndexes().catch((err) => {
+    indexes = null;
+    throw err;
+  });
+  return indexes;
+}
+
+async function createIndexes() {
+  const expire = { expireAfterSeconds: 0 };
+  await Promise.all([
+    (await users()).createIndex({ email: 1 }, { unique: true }),
+    (await leads()).createIndexes([
+      { key: { userId: 1, phoneKey: 1 }, unique: true },
+      { key: { userId: 1, state: 1, score: -1, enquiredAt: -1, _id: 1 } },
+      { key: { userId: 1, state: 1, followUpAt: 1 } },
+      { key: { userId: 1, lastContactedAt: -1 } },
+      { key: { userId: 1, status: 1, closedAt: -1 } },
+    ]),
+    (await sessions()).createIndex({ expiresAt: 1 }, expire),
+    (await sessions()).createIndex({ userId: 1 }),
+    (await resetTokens()).createIndex({ expiresAt: 1 }, expire),
+    (await attempts()).createIndex({ expiresAt: 1 }, expire),
+    (await adminActions()).createIndex({ createdAt: -1 }),
+  ]);
+}

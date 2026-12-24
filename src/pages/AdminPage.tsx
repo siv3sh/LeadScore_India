@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import {
   AlertCircle,
-  LogOut,
   Loader2,
   RefreshCw,
   Search,
@@ -28,7 +27,7 @@ function formatDate(value: string | null): string {
 }
 
 export default function AdminPage() {
-  const { profile, user, signOut, loading: authLoading } = useAuth();
+  const { account } = useAuth();
   const [rows, setRows] = useState<AdminUserRow[]>([]);
   const [actions, setActions] = useState<AdminAction[]>([]);
   const [loading, setLoading] = useState(true);
@@ -36,8 +35,6 @@ export default function AdminPage() {
   const [search, setSearch] = useState('');
   const [planFilter, setPlanFilter] = useState('all');
   const [editing, setEditing] = useState<AdminUserRow | null>(null);
-
-  const isAdmin = profile?.is_admin === true;
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -59,34 +56,12 @@ export default function AdminPage() {
   }, []);
 
   useEffect(() => {
-    if (isAdmin) void load();
-  }, [isAdmin, load]);
+    void load();
+  }, [load]);
 
-  // Admin-ness is unknown until the session resolves; redirecting now would
-  // bounce the admin off their own page on every refresh.
-  if (authLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <Loader2 className="w-5 h-5 animate-spin text-slate-400" />
-      </div>
-    );
-  }
-
-  // Convenience only. The cross-workspace RLS policies are the real boundary.
-  if (!isAdmin) {
-    return <Navigate to="/" replace />;
-  }
-
-  // List + plan stats are customer accounts only; keep full `rows` for audit emails.
   const visible = filterAdminUsers(rows, { search, plan: planFilter });
   const stats = buildAdminStats(rows);
   const customerCount = stats.totalAccounts;
-  const emailByUserId = new Map(rows.map((row) => [row.userId, row.email]));
-  const brandByWorkspaceId = new Map(
-    rows
-      .filter((row) => !row.isAdmin && row.workspaceId)
-      .map((row) => [row.workspaceId, row.workspaceName])
-  );
 
   const summaryCards = [
     { label: 'Accounts', value: stats.totalAccounts.toLocaleString('en-IN') },
@@ -108,7 +83,7 @@ export default function AdminPage() {
                   Administrator
                 </h1>
                 <p className="text-[11px] text-slate-400 leading-tight truncate">
-                  {user?.email ?? 'Signed in'}
+                  {account?.email}
                 </p>
               </div>
             </div>
@@ -118,14 +93,7 @@ export default function AdminPage() {
                 <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
                 <span className="hidden sm:inline">Refresh</span>
               </button>
-              <button
-                onClick={signOut}
-                className="p-2 text-slate-400 hover:text-slate-700 transition"
-                title="Sign out"
-                aria-label="Sign out"
-              >
-                <LogOut className="w-4 h-4" />
-              </button>
+              <Link to="/" className="btn-header">Back to app</Link>
             </div>
           </div>
         </div>
@@ -221,7 +189,6 @@ export default function AdminPage() {
                 <tbody className="divide-y divide-slate-100">
                   {visible.map((row) => {
                     const overLimit = row.leadsThisMonth > row.leadLimit;
-                    // Both are enforced in the database; paid plans get 3 days' grace.
                     const expiry = row.plan === 'free' ? row.trialEndsAt : row.periodEndsAt;
                     return (
                       <tr key={row.userId} className="hover:bg-slate-50/60">
@@ -235,7 +202,7 @@ export default function AdminPage() {
                             )}
                           </div>
                         </td>
-                        <td className="px-4 py-3 text-slate-600">{row.workspaceName}</td>
+                        <td className="px-4 py-3 text-slate-600">{row.businessName}</td>
                         <td className="px-4 py-3 text-slate-600 capitalize">{row.plan}</td>
                         <td className="px-4 py-3 text-slate-600">{row.status}</td>
                         <td className="px-4 py-3">
@@ -262,13 +229,8 @@ export default function AdminPage() {
                         <td className="px-4 py-3 text-right">
                           <button
                             onClick={() => setEditing(row)}
-                            disabled={!row.workspaceId}
                             className="btn-header"
-                            title={
-                              row.workspaceId
-                                ? 'Change plan'
-                                : 'This account has no workspace to change'
-                            }
+                            title="Change plan"
                           >
                             <SlidersHorizontal className="w-3.5 h-3.5" />
                             <span className="hidden sm:inline">Plan</span>
@@ -298,16 +260,16 @@ export default function AdminPage() {
                 <li key={entry.id} className="px-4 py-3 text-xs">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-slate-600">
                     <span className="font-medium text-slate-800">
-                      {emailByUserId.get(entry.admin_user_id) ?? 'Unknown admin'}
+                      {entry.adminEmail}
                     </span>
                     <span>changed</span>
                     <span className="font-medium text-slate-800">
-                      {brandByWorkspaceId.get(entry.target_workspace_id) ?? 'a deleted workspace'}
+                      {entry.businessName}
                     </span>
-                    <span className="text-slate-400">{formatDate(entry.created_at)}</span>
+                    <span className="text-slate-400">{formatDate(entry.createdAt)}</span>
                   </div>
                   <p className="text-slate-500 mt-1">
-                    {String(entry.old_value?.plan ?? '—')} → {String(entry.new_value?.plan ?? '—')} ·{' '}
+                    {entry.oldPlan} to {entry.newPlan}:{' '}
                     {entry.note}
                   </p>
                 </li>

@@ -1,183 +1,27 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildAdminStats,
-  buildAdminUserRows,
   expiryFromDays,
   filterAdminUsers,
   validatePlanOverride,
   type AdminUserRow,
   type PlanOverrideInput,
 } from './adminApi';
-import type { Profile, Subscription, Workspace } from '@/types';
 
-function makeProfile(overrides: Partial<Profile> = {}): Profile {
+function account(overrides: Partial<AdminUserRow>): AdminUserRow {
   return {
-    id: 'u1',
-    email: 'owner@brand.com',
-    is_admin: false,
-    avatar_url: null,
-    created_at: '2026-09-01T00:00:00.000Z',
-    ...overrides,
+    userId: 'u1', email: 'owner@brand.com', isAdmin: false, businessName: 'Brand',
+    signedUpAt: '2026-09-01T00:00:00.000Z', plan: 'free', status: 'active', trialEndsAt: null,
+    periodEndsAt: null, planSource: null, leadsThisMonth: 0, leadLimit: 100, ...overrides,
   };
 }
-
-function makeWorkspace(overrides: Partial<Workspace> = {}): Workspace {
-  return {
-    id: 'w1',
-    user_id: 'u1',
-    name: 'Brand',
-    created_at: '2026-09-01T00:00:00.000Z',
-    sheet_url: null,
-    sheet_mapping: null,
-    sheet_sync_enabled: false,
-    sheet_last_synced_at: null,
-    sheet_last_error: null,
-    ...overrides,
-  };
-}
-
-function makeSubscription(overrides: Partial<Subscription> = {}): Subscription {
-  return {
-    id: 's1',
-    workspace_id: 'w1',
-    plan: 'growth',
-    status: 'active',
-    current_period_end: null,
-    trial_ends_at: null,
-    razorpay_subscription_id: null,
-    plan_source: null,
-    created_at: '2026-09-01T00:00:00.000Z',
-    updated_at: '2026-09-01T00:00:00.000Z',
-    ...overrides,
-  };
-}
-
-describe('buildAdminUserRows', () => {
-  it('joins a profile to its workspace, subscription and usage', () => {
-    const [row] = buildAdminUserRows(
-      [makeProfile()],
-      [makeWorkspace()],
-      [makeSubscription({ trial_ends_at: '2026-09-20T00:00:00.000Z' })],
-      new Map([['w1', 250]])
-    );
-
-    expect(row).toEqual({
-      userId: 'u1',
-      email: 'owner@brand.com',
-      isAdmin: false,
-      workspaceId: 'w1',
-      workspaceName: 'Brand',
-      signedUpAt: '2026-09-01T00:00:00.000Z',
-      plan: 'growth',
-      status: 'active',
-      trialEndsAt: '2026-09-20T00:00:00.000Z',
-      periodEndsAt: null,
-      planSource: null,
-      leadsThisMonth: 250,
-      leadLimit: 10000,
-    });
-  });
-
-  // The signup trigger guarantees a workspace, so this is the "something is
-  // wrong" case: the account still has to appear in the list rather than vanish.
-  it('keeps a profile that has no workspace', () => {
-    const [row] = buildAdminUserRows([makeProfile()], [], [], new Map());
-
-    expect(row.workspaceId).toBeNull();
-    expect(row.workspaceName).toBe('—');
-    expect(row.signedUpAt).toBeNull();
-    expect(row.leadsThisMonth).toBe(0);
-  });
-
-  it('falls back to the free plan when there is no subscription row', () => {
-    const [row] = buildAdminUserRows([makeProfile()], [makeWorkspace()], [], new Map());
-
-    expect(row.plan).toBe('free');
-    expect(row.status).toBe('—');
-    expect(row.leadLimit).toBe(100);
-  });
-
-  // subscriptions.plan is a text column with no CHECK constraint.
-  it('shows an unrecognised plan verbatim but limits it like free', () => {
-    const [row] = buildAdminUserRows(
-      [makeProfile()],
-      [makeWorkspace()],
-      [makeSubscription({ plan: 'enterprise' as Subscription['plan'] })],
-      new Map()
-    );
-
-    expect(row.plan).toBe('enterprise');
-    expect(row.leadLimit).toBe(100);
-  });
-
-  it('reports zero usage for a workspace with no counted leads', () => {
-    const [row] = buildAdminUserRows(
-      [makeProfile()],
-      [makeWorkspace()],
-      [makeSubscription()],
-      new Map()
-    );
-
-    expect(row.leadsThisMonth).toBe(0);
-  });
-
-  it('does not attribute one workspace usage to another', () => {
-    const rows = buildAdminUserRows(
-      [makeProfile({ id: 'u1' }), makeProfile({ id: 'u2', email: 'two@brand.com' })],
-      [makeWorkspace({ id: 'w1', user_id: 'u1' }), makeWorkspace({ id: 'w2', user_id: 'u2' })],
-      [makeSubscription({ workspace_id: 'w1' }), makeSubscription({ id: 's2', workspace_id: 'w2', plan: 'pro' })],
-      new Map([['w1', 5], ['w2', 90]])
-    );
-
-    expect(rows.map((r) => [r.email, r.plan, r.leadsThisMonth])).toEqual(
-      expect.arrayContaining([
-        ['owner@brand.com', 'growth', 5],
-        ['two@brand.com', 'pro', 90],
-      ])
-    );
-  });
-
-  it('lists the newest signup first', () => {
-    const rows = buildAdminUserRows(
-      [
-        makeProfile({ id: 'old', email: 'old@brand.com' }),
-        makeProfile({ id: 'new', email: 'new@brand.com' }),
-      ],
-      [
-        makeWorkspace({ id: 'w-old', user_id: 'old', created_at: '2026-01-01T00:00:00.000Z' }),
-        makeWorkspace({ id: 'w-new', user_id: 'new', created_at: '2026-09-15T00:00:00.000Z' }),
-      ],
-      [],
-      new Map()
-    );
-
-    expect(rows.map((r) => r.email)).toEqual(['new@brand.com', 'old@brand.com']);
-  });
-
-  it('returns nothing for no profiles', () => {
-    expect(buildAdminUserRows([], [], [], new Map())).toEqual([]);
-  });
-});
 
 describe('filterAdminUsers', () => {
-  const rows = buildAdminUserRows(
-    [
-      makeProfile({ id: 'u1', email: 'Aarav@Brand.com' }),
-      makeProfile({ id: 'u2', email: 'riya@shop.in' }),
-      makeProfile({ id: 'u3', email: 'admin@leadscore.in', is_admin: true }),
-    ],
-    [
-      makeWorkspace({ id: 'w1', user_id: 'u1' }),
-      makeWorkspace({ id: 'w2', user_id: 'u2' }),
-      makeWorkspace({ id: 'w3', user_id: 'u3' }),
-    ],
-    [
-      makeSubscription({ workspace_id: 'w1', plan: 'growth' }),
-      makeSubscription({ id: 's2', workspace_id: 'w2', plan: 'pro' }),
-      makeSubscription({ id: 's3', workspace_id: 'w3', plan: 'free' }),
-    ],
-    new Map()
-  );
+  const rows = [
+    account({ userId: 'u1', email: 'Aarav@Brand.com', plan: 'growth' }),
+    account({ userId: 'u2', email: 'riya@shop.in', plan: 'pro' }),
+    account({ userId: 'u3', email: 'admin@leadscore.in', isAdmin: true }),
+  ];
 
   const emailsOf = (result: AdminUserRow[]) => result.map((r) => r.email).sort();
 
@@ -229,8 +73,7 @@ describe('buildAdminStats', () => {
       userId: 'u1',
       email: 'a@b.com',
       isAdmin: false,
-      workspaceId: 'w1',
-      workspaceName: 'Brand',
+      businessName: 'Brand',
       signedUpAt: '2026-09-01T00:00:00.000Z',
       plan: 'free',
       status: 'active',

@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { callOrderTier } from './display';
-import { OUTREACH_LANG_OPTIONS, WA_TEMPLATE_OPTIONS, whatsappTemplateMessage } from './outreach';
+import { LANGUAGES, suggestedTemplate, WA_TEMPLATES, whatsappTemplateMessage } from './outreach';
 
 describe('whatsappTemplateMessage', () => {
   it('names the person and the business in every language and template', () => {
-    for (const { id: template } of WA_TEMPLATE_OPTIONS) {
-      for (const { id: lang } of OUTREACH_LANG_OPTIONS) {
+    for (const { id: template } of WA_TEMPLATES) {
+      for (const { id: lang } of LANGUAGES) {
         const message = whatsappTemplateMessage(template, lang, 'Riya', 'Iron Gym');
         expect(message).toContain('Riya');
         expect(message).toContain('Iron Gym');
@@ -19,18 +18,18 @@ describe('whatsappTemplateMessage', () => {
     ).toBe('Riya, A$&B. Riya!');
   });
 
-  it('does not greet someone as Unknown', () => {
-    expect(whatsappTemplateMessage('follow_up', 'en', 'Unknown', 'Gym')).toContain('Hi there,');
+  it('does not leave a gap when there is no name', () => {
+    expect(whatsappTemplateMessage('follow_up', 'en', '', 'Gym')).toContain('Hi there,');
   });
 });
 
-describe('callOrderTier', () => {
-  it('puts people still to contact first and closed or waiting leads last', () => {
-    expect(callOrderTier('new', null)).toBe(0);
-    expect(callOrderTier('follow_up', null)).toBe(0);
-    expect(callOrderTier('contacted', null)).toBe(1);
-    expect(callOrderTier('won', null)).toBe(2);
-    expect(callOrderTier('new', '2099-01-01T00:00:00.000Z')).toBe(2);
-    expect(callOrderTier('new', '2020-01-01T00:00:00.000Z')).toBe(0);
+describe('suggestedTemplate', () => {
+  const lead = { attempts: 0, lastVia: null, enquiredAt: new Date().toISOString() };
+  it('fits the message to what has happened so far', () => {
+    expect(suggestedTemplate(lead, false)).toBe('follow_up');
+    expect(suggestedTemplate(lead, true)).toBe('custom');
+    expect(suggestedTemplate({ ...lead, enquiredAt: '2020-01-01T00:00:00.000Z' }, false)).toBe('soft_nudge');
+    expect(suggestedTemplate({ ...lead, attempts: 1, lastVia: 'call' }, true)).toBe('missed_call');
+    expect(suggestedTemplate({ ...lead, attempts: 1, lastVia: 'whatsapp' }, true)).toBe('soft_nudge');
   });
 });

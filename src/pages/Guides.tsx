@@ -117,7 +117,7 @@ export function WhatsAppLeadListGuidePage() {
       <ol className="list-decimal pl-5 space-y-2">
         <li>Keep (or paste) leads in a Sheet with phone, source, date, and outcome when you know it.</li>
         <li>Rank the open rows using your own past conversions — not a generic “AI score.”</li>
-        <li>Open WhatsApp or dial from the top of today&apos;s list; mark called, no answer, or snooze.</li>
+        <li>Open WhatsApp or dial from the top of today&apos;s list; then say whether they bought, did not answer, or want to talk later.</li>
       </ol>
       <p>
         {COMPANY.tradeName} is built for that loop. It is <em className="not-italic font-medium">not</em>{' '}
@@ -125,14 +125,9 @@ export function WhatsAppLeadListGuidePage() {
       </p>
       <h2 className="text-base font-bold text-slate-900 pt-2">WhatsApp templates that match how you sell</h2>
       <p>
-        From today&apos;s list, pick Follow-up, Missed call, or Soft nudge — in English, Hindi, or
-        Malayalam — then open WhatsApp with the message already filled. Mark called, no answer,
-        tomorrow, or converted so your next ranking gets smarter.
-      </p>
-      <p>
-        After outreach, use <strong className="font-semibold text-slate-800">Copy Sheet update</strong> to
-        paste phone + status back into Google Sheets. That closes the loop without becoming a system
-        of record.
+        Each person comes with a message that fits: a follow-up, a missed call, or a check on an older
+        enquiry, in English, Hindi or Malayalam, or your own words. It opens in WhatsApp ready to
+        send. Anyone who does not reply comes back in two days.
       </p>
     </GuideLayout>
   );
@@ -147,17 +142,17 @@ export function RankLeadsGoogleSheetGuidePage() {
       <p>
         If your leads already live in Google Sheets, you should not have to migrate into a new
         database just to know who to call. Share the Sheet as “Anyone with the link can view,”
-        connect it in {COMPANY.tradeName}, map columns once, and sync.
+        connect it in {COMPANY.tradeName}, and check that the columns were read correctly.
       </p>
       <h2 className="text-base font-bold text-slate-900 pt-2">Why Sheet-first wins for SMBs</h2>
       <ul className="list-disc pl-5 space-y-2">
         <li>No CRM setup tax — your team already knows the file.</li>
         <li>New WhatsApp enquiries can be pasted into the Sheet the same day.</li>
-        <li>After calls, copy status updates back into the Sheet so the next ranking gets smarter.</li>
+        <li>New rows join your list by themselves when you open the app.</li>
       </ul>
       <p>
-        Live sync reads your Sheet; outcome paste-back closes the loop without turning {COMPANY.tradeName}{' '}
-        into a system of record.
+        Your Sheet is only read, never changed. What you mark in {COMPANY.tradeName} stays there, and
+        you can download everything as a CSV.
       </p>
     </GuideLayout>
   );
@@ -171,8 +166,8 @@ export function CallListFromExcelGuidePage() {
     >
       <p>
         Excel exports from ads managers, WhatsApp Business, or old CRMs are usually messy: mixed
-        date formats, missing cities, duplicate phones. That is fine. Map columns once, then get a
-        ranked list you can dial and message from.
+        date formats, missing cities, duplicate phones. That is fine. The columns are found
+        for you, repeats are merged, and you get a list you can call and message from.
       </p>
       <h2 className="text-base font-bold text-slate-900 pt-2">What to include in the file</h2>
       <ul className="list-disc pl-5 space-y-2">
@@ -182,8 +177,7 @@ export function CallListFromExcelGuidePage() {
         <li>Outcomes: converted, not converted, no response — the ranking gets better with these.</li>
       </ul>
       <p>
-        Upload the file, work today&apos;s top leads first, and export or copy statuses back when you
-        want the Sheet to stay the source of truth.
+        Only the phone number is required. Upload the file and start with today&apos;s list.
       </p>
     </GuideLayout>
   );

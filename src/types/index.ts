@@ -1,104 +1,95 @@
-export interface Workspace {
-  id: string;
-  user_id: string;
-  name: string;
-  created_at: string;
-  /** Google Sheets link the workspace syncs from (optional). */
-  sheet_url: string | null;
-  /** Saved column mapping for sheet sync. */
-  sheet_mapping: Record<string, string> | null;
-  sheet_sync_enabled: boolean;
-  sheet_last_synced_at: string | null;
-  sheet_last_error: string | null;
-}
-
-/**
- * One row per auth user. `is_admin` is set only by direct SQL — the app has no
- * write path to this table, which is what stops privilege escalation.
- */
-export interface Profile {
-  id: string;
-  /** Snapshot taken at signup; the session's email is the live one. */
-  email: string;
-  is_admin: boolean;
-  /** Public Storage URL. Null until the user uploads a photo. */
-  avatar_url: string | null;
-  created_at: string;
-}
-
 export type PlanType = 'free' | 'starter' | 'growth' | 'pro';
 export type SubStatus = 'active' | 'inactive' | 'past_due' | 'cancelled';
+export type PlanSource = 'razorpay' | 'manual';
+export type Priority = 'low' | 'medium' | 'high';
+export type Language = 'en' | 'hi' | 'ml';
 
-export interface Subscription {
-  id: string;
-  workspace_id: string;
+/** The signed-in person, their business and their plan. Dates are ISO strings. */
+export interface Account {
+  email: string;
+  businessName: string;
+  isAdmin: boolean;
   plan: PlanType;
-  status: SubStatus;
-  current_period_end: string | null;
-  /** When the free plan stops accepting new leads. Null on paid plans. */
-  trial_ends_at: string | null;
-  razorpay_subscription_id: string | null;
-  /** How the plan was granted. Null for an untouched signup row. */
-  plan_source: PlanSource | null;
-  created_at: string;
-  updated_at: string;
+  planStatus: SubStatus;
+  trialEndsAt: string | null;
+  periodEndsAt: string | null;
+  usedThisMonth: number;
+  dailyGoal: number;
+  language: Language;
+  customMessage: string | null;
+  sheet: { url: string; syncedAt: string | null; error: string | null } | null;
 }
 
-export type PlanSource = 'razorpay' | 'manual';
+export type LeadState = 'ready' | 'waiting' | 'done';
 
-/** One immutable entry in the admin audit trail. */
+export interface LeadView {
+  id: string;
+  name: string;
+  phone: string;
+  city: string;
+  source: string;
+  note: string;
+  enquiredAt: string | null;
+  status: 'new' | 'contacted' | 'no_response' | 'won' | 'lost';
+  state: LeadState;
+  followUpAt: string | null;
+  lastContactedAt: string | null;
+  lastVia: 'whatsapp' | 'call' | null;
+  attempts: number;
+  closedAt: string | null;
+  saleAmount: number | null;
+  priority: Priority;
+  /** One line on why they are ranked where they are. */
+  reason: string;
+  /** Sample person: buttons work, but no chat or call is opened. */
+  demo: boolean;
+}
+
+export type Outcome =
+  | { type: 'bought'; amount: number | null }
+  | { type: 'not_interested' }
+  | { type: 'no_answer' }
+  | { type: 'later'; days: number }
+  | { type: 'reopen' };
+
+export type LeadFilter = 'all' | 'ready' | 'waiting' | 'bought' | 'closed';
+
+export interface TodayView {
+  /** People contacted since midnight. */
+  done: number;
+  goal: number;
+  people: LeadView[];
+  /** People not contacted yet beyond today's list. */
+  moreReady: number;
+  /** Nobody on the list at all. */
+  empty: boolean;
+}
+
+export interface ImportSummary {
+  added: number;
+  updated: number;
+  /** Closed enquiries kept only to learn from. */
+  history: number;
+  noPhone: number;
+  repeats: number;
+  overLimit: number;
+}
+
+export interface ResultsView {
+  contacted: number;
+  sales: number;
+  saleValue: number;
+  sources: { source: string; total: number; bought: number }[];
+}
+
 export interface AdminAction {
   id: string;
-  admin_user_id: string;
-  target_workspace_id: string;
-  action: string;
-  old_value: Record<string, unknown> | null;
-  new_value: Record<string, unknown> | null;
+  adminEmail: string;
+  businessName: string;
+  oldPlan: string;
+  newPlan: string;
   note: string;
-  created_at: string;
-}
-
-export type UploadStatus = 'processing' | 'completed' | 'failed';
-
-export interface Upload {
-  id: string;
-  workspace_id: string;
-  file_name: string;
-  row_count: number;
-  status: UploadStatus;
-  /** Null when the list was ranked by source and age rather than past results. */
-  model_auc: number | null;
-  conversion_rate: number | null;
-  created_at: string;
-}
-
-export type Priority = 'low' | 'medium' | 'high';
-
-export interface Lead {
-  id: string;
-  upload_id: string;
-  workspace_id: string;
-  lead_id: string | null;
-  name: string | null;
-  phone: string | null;
-  city: string | null;
-  source: string | null;
-  created_at_lead: string | null;
-  last_contacted_at: string | null;
-  order_value: number;
-  num_orders: number;
-  status: string | null;
-  conversion_probability: number | null;
-  score_0_100: number | null;
-  priority: Priority | null;
-  suggested_action: string | null;
-  /** When in the future, hide from Today's list until then. */
-  snoozed_until: string | null;
-  /** Status as it was in the file or Sheet. Null on leads saved before Dec 2026. */
-  imported_status: string | null;
-  /** Why the lead is ranked where it is. Null on leads saved before Dec 2026. */
-  score_reason: string | null;
-  created_at: string;
+  createdAt: string;
 }
 
 export interface PlanInfo {
@@ -107,7 +98,6 @@ export interface PlanInfo {
   price: number;
   lead_limit: number;
   features: string[];
-  razorpay_plan_id?: string;
 }
 
 // The monthly lead limit is rendered from `lead_limit` on its own, so it is
@@ -118,28 +108,28 @@ export const PLANS: PlanInfo[] = [
     name: 'Free Trial',
     price: 0,
     lead_limit: 100,
-    features: ['Ranked call list', 'CSV export'],
+    features: ['Daily list', 'WhatsApp and call'],
   },
   {
     id: 'starter',
     name: 'Starter',
     price: 1999,
     lead_limit: 1000,
-    features: ['AI-ranked leads', 'Priority filters', 'CSV export'],
+    features: ['Daily list', 'Live Google Sheet', 'Results by source'],
   },
   {
     id: 'growth',
     name: 'Growth',
     price: 4999,
     lead_limit: 10000,
-    features: ['AI-ranked leads', 'Advanced filters', 'CSV export'],
+    features: ['Everything in Starter', 'Bigger lists'],
   },
   {
     id: 'pro',
     name: 'Pro',
     price: 6999,
     lead_limit: 50000,
-    features: ['AI-ranked leads', 'All filters', 'Priority support'],
+    features: ['Everything in Growth', 'Priority support'],
   },
 ];
 

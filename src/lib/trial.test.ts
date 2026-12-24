@@ -1,22 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PlanType, Subscription } from '@/types';
-import { TRIAL_DAYS, formatTrialEnd, getPaidPlanState, getTrialState } from './trial';
+import type { PlanType } from '@/types';
+import { formatTrialEnd, getPaidPlanState, getTrialState } from './trial';
 
 const NOW = '2026-09-17T12:00:00.000Z';
 
-function subscription(plan: PlanType, trialEndsAt: string | null): Subscription {
-  return {
-    id: 'sub_1',
-    workspace_id: 'ws_1',
-    plan,
-    status: 'active',
-    current_period_end: null,
-    trial_ends_at: trialEndsAt,
-    razorpay_subscription_id: null,
-    plan_source: null,
-    created_at: NOW,
-    updated_at: NOW,
-  };
+function subscription(plan: PlanType, trialEndsAt: string | null) {
+  return { plan, trialEndsAt, periodEndsAt: null as string | null };
 }
 
 beforeEach(() => {
@@ -26,15 +15,6 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
-});
-
-describe('TRIAL_DAYS', () => {
-  // Changing this without changing the interval in
-  // 20260917093000_enforce_free_trial_window.sql makes the UI promise a window
-  // the database will not honour.
-  it('matches the window the database enforces', () => {
-    expect(TRIAL_DAYS).toBe(14);
-  });
 });
 
 describe('getTrialState', () => {
@@ -85,7 +65,7 @@ describe('getTrialState', () => {
     expect(state.endsAt).toBeInstanceOf(Date);
   });
 
-  // The database rejects inserts at trial_ends_at < now(), so the boundary
+  // The database rejects inserts at trialEndsAt < now(), so the boundary
   // instant must not still read as active here.
   it('is expired at exactly the boundary instant', () => {
     const state = getTrialState(subscription('free', NOW));
@@ -101,11 +81,12 @@ describe('formatTrialEnd', () => {
 });
 
 describe('getPaidPlanState', () => {
-  const paid = (days: number, plan = 'growth') =>
+  const paid = (days: number, plan: PlanType = 'growth') =>
     getPaidPlanState({
       plan,
-      current_period_end: new Date(Date.now() + days * 86400000).toISOString(),
-    } as Subscription);
+      trialEndsAt: null,
+      periodEndsAt: new Date(Date.now() + days * 86400000).toISOString(),
+    });
 
   it('stays quiet until a week before the end, then reminds, then reports the end', () => {
     expect(paid(20)).toMatchObject({ ended: false, renewSoon: false });

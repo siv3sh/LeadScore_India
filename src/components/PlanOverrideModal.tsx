@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { AlertCircle, Loader2, X } from 'lucide-react';
-import { useAuth } from '@/lib/auth';
 import { applyPlanOverride, expiryFromDays, type AdminUserRow } from '@/lib/adminApi';
 import { formatTrialEnd } from '@/lib/trial';
 import { PLANS, getPlan, type PlanType, type SubStatus } from '@/types';
@@ -21,7 +20,6 @@ interface PlanOverrideModalProps {
 }
 
 export default function PlanOverrideModal({ row, onClose, onSaved }: PlanOverrideModalProps) {
-  const { user } = useAuth();
   const [plan, setPlan] = useState<PlanType>(
     (PLANS.find((p) => p.id === row.plan)?.id ?? 'free') as PlanType
   );
@@ -40,15 +38,10 @@ export default function PlanOverrideModal({ row, onClose, onSaved }: PlanOverrid
     : '—';
 
   async function handleSave() {
-    if (!user) {
-      setError('Your session has expired. Sign in again.');
-      return;
-    }
-
     setSaving(true);
     setError(null);
     try {
-      await applyPlanOverride(row, { plan, status, durationDays, note }, user.id);
+      await applyPlanOverride(row.userId, { plan, status, durationDays, note });
       onSaved();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save this change.');
@@ -63,7 +56,7 @@ export default function PlanOverrideModal({ row, onClose, onSaved }: PlanOverrid
           <div className="min-w-0">
             <h2 className="text-lg font-bold text-slate-900">Change plan</h2>
             <p className="text-sm text-slate-500 mt-1 truncate">
-              {row.email} · {row.workspaceName}
+              {row.email} · {row.businessName}
             </p>
           </div>
           <button
@@ -157,9 +150,7 @@ export default function PlanOverrideModal({ row, onClose, onSaved }: PlanOverrid
             />
             <p className="text-[11px] text-slate-400 mt-1.5">
               Ends {previewExpiry}.{' '}
-              {plan === 'free'
-                ? 'Enforced — lead uploads stop after this date.'
-                : 'Recorded only — paid plans are not cut off automatically yet.'}
+              New people cannot be added after this date.
             </p>
           </div>
 

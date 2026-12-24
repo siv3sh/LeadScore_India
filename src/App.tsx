@@ -1,75 +1,79 @@
 import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from '@/contexts/AuthContext';
+import AppLayout from '@/components/AppLayout';
 import DocumentSeo from '@/components/DocumentSeo';
+import { Spinner } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
-import AuthPage from '@/pages/AuthPage';
-import {
-  CallListFromExcelGuidePage,
-  RankLeadsGoogleSheetGuidePage,
-  WhatsAppLeadListGuidePage,
-} from '@/pages/Guides';
 import LandingPage from '@/pages/LandingPage';
-import ResetPasswordPage from '@/pages/ResetPasswordPage';
-import { ContactPage, PrivacyPage, RefundsPage, TermsPage } from '@/pages/Legal';
-import { Loader2, TrendingUp } from 'lucide-react';
+import TodayPage from '@/pages/TodayPage';
 
-// Only signed-in users need these, so visitors do not download them.
+const AuthPage = lazy(() => import('@/pages/AuthPage'));
+const ResetPasswordPage = lazy(() => import('@/pages/ResetPasswordPage'));
+const PeoplePage = lazy(() => import('@/pages/PeoplePage'));
+const ImportPage = lazy(() => import('@/pages/ImportPage'));
+const ResultsPage = lazy(() => import('@/pages/ResultsPage'));
+const SettingsPage = lazy(() => import('@/pages/SettingsPage'));
 const AdminPage = lazy(() => import('@/pages/AdminPage'));
-const Dashboard = lazy(() => import('@/pages/Dashboard'));
+const legal = (name: 'TermsPage' | 'PrivacyPage' | 'RefundsPage' | 'ContactPage') =>
+  lazy(() => import('@/pages/Legal').then((pages) => ({ default: pages[name] })));
+const guide = (
+  name: 'WhatsAppLeadListGuidePage' | 'RankLeadsGoogleSheetGuidePage' | 'CallListFromExcelGuidePage'
+) => lazy(() => import('@/pages/Guides').then((pages) => ({ default: pages[name] })));
 
-function LoadingScreen() {
-  return (
-    <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-      <div className="text-center">
-        <div className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-blue-700 text-white mb-3">
-          <TrendingUp className="w-6 h-6" />
-        </div>
-        <Loader2 className="w-5 h-5 animate-spin text-slate-400 mx-auto" />
+const TermsPage = legal('TermsPage');
+const PrivacyPage = legal('PrivacyPage');
+const RefundsPage = legal('RefundsPage');
+const ContactPage = legal('ContactPage');
+const WhatsAppGuide = guide('WhatsAppLeadListGuidePage');
+const SheetGuide = guide('RankLeadsGoogleSheetGuidePage');
+const ExcelGuide = guide('CallListFromExcelGuidePage');
+
+function Screens() {
+  const { account, loading, failed, refresh } = useAuth();
+
+  if (loading) return <Spinner full />;
+  if (failed && !account) {
+    return (
+      <div className="min-h-screen grid place-content-center justify-items-center gap-4 p-6 text-center">
+        <p>LeadScore could not load. Check your internet connection.</p>
+        <button onClick={() => void refresh()} className="btn-primary">
+          Try again
+        </button>
       </div>
-    </div>
-  );
-}
-
-function AppContent() {
-  const { user, profile, loading, passwordRecovery } = useAuth();
-
-  if (loading) return <LoadingScreen />;
-
-  // A reset link signs the user in, so this has to come before the dashboard.
-  if (user && passwordRecovery) return <ResetPasswordPage />;
+    );
+  }
 
   return (
-    <Suspense fallback={<LoadingScreen />}>
+    <Suspense fallback={<Spinner full />}>
       <DocumentSeo />
       <Routes>
         <Route path="/terms" element={<TermsPage />} />
         <Route path="/privacy" element={<PrivacyPage />} />
         <Route path="/refunds" element={<RefundsPage />} />
         <Route path="/contact" element={<ContactPage />} />
-        <Route path="/guides/whatsapp-lead-list-india" element={<WhatsAppLeadListGuidePage />} />
-        <Route path="/guides/rank-leads-google-sheet" element={<RankLeadsGoogleSheetGuidePage />} />
-        <Route path="/guides/call-list-from-excel-india" element={<CallListFromExcelGuidePage />} />
+        <Route path="/guides/whatsapp-lead-list-india" element={<WhatsAppGuide />} />
+        <Route path="/guides/rank-leads-google-sheet" element={<SheetGuide />} />
+        <Route path="/guides/call-list-from-excel-india" element={<ExcelGuide />} />
+        <Route path="/reset" element={<ResetPasswordPage />} />
 
-        {user ? (
-          <>
-            <Route
-              path="/"
-              element={profile?.is_admin ? <Navigate to="/admin" replace /> : <Dashboard />}
-            />
-            <Route path="/admin" element={<AdminPage />} />
-            <Route path="/login" element={<Navigate to="/" replace />} />
-            <Route path="/signup" element={<Navigate to="/" replace />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </>
+        {account?.isAdmin && <Route path="/admin" element={<AdminPage />} />}
+        {account ? (
+          <Route element={<AppLayout />}>
+            <Route path="/" element={<TodayPage />} />
+            <Route path="/people" element={<PeoplePage />} />
+            <Route path="/add" element={<ImportPage />} />
+            <Route path="/results" element={<ResultsPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
+          </Route>
         ) : (
           <>
             <Route path="/" element={<LandingPage />} />
-            <Route path="/login" element={<AuthPage />} />
-            <Route path="/signup" element={<AuthPage />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
+            <Route path="/login" element={<AuthPage key="login" mode="login" />} />
+            <Route path="/signup" element={<AuthPage key="signup" mode="signup" />} />
           </>
         )}
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Suspense>
   );
@@ -79,7 +83,7 @@ export default function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
-        <AppContent />
+        <Screens />
       </BrowserRouter>
     </AuthProvider>
   );

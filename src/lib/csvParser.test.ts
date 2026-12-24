@@ -92,7 +92,7 @@ describe('normalizeStatus', () => {
   it('collapses separators to underscores', () => {
     expect(normalizeStatus('Follow-Up')).toBe('follow_up');
     expect(normalizeStatus('follow   up')).toBe('follow_up');
-    expect(normalizeStatus('Closed - Won')).toBe('closed_won');
+    expect(normalizeStatus('Site - Visit')).toBe('site_visit');
   });
 
   it('lowercases and trims', () => {
@@ -100,10 +100,10 @@ describe('normalizeStatus', () => {
     expect(normalizeStatus('Lost')).toBe('lost');
   });
 
-  // "Closed Won" is a real CRM value that does NOT normalise to 'won', so it is
-  // treated as an open stage and dropped from training. Documented, not fixed.
-  it('does not infer an outcome from a compound stage name', () => {
-    expect(RESOLVED_STATUSES).not.toContain(normalizeStatus('Closed Won'));
+  it('reads the words people really write for an outcome', () => {
+    for (const word of ['Closed Won', 'Purchased', 'BOOKED', 'sold']) expect(normalizeStatus(word)).toBe('won');
+    for (const word of ['Not Interested', 'Closed Lost']) expect(normalizeStatus(word)).toBe('lost');
+    for (const word of ['RNR', 'Not reachable', 'no reply']) expect(normalizeStatus(word)).toBe('no_response');
   });
 
   it('treats a blank status as unknown', () => {
@@ -266,9 +266,9 @@ describe('mapRowsToLeadsWithHeaders', () => {
 
   // This is the crash that reached production: a Yes/No column mapped onto a
   // timestamptz field sent the literal string "No" to Postgres.
-  it('never emits an unparseable timestamp', () => {
+  it('leaves an unreadable date empty rather than calling it today', () => {
     const result = mapOne(['L1', 'Riya', '1', 'Kochi', 'fb', 'No', 'No', '0', '0', 'won']);
-    expect(Number.isNaN(new Date(result.created_at).getTime())).toBe(false);
+    expect(result.created_at).toBe('');
     expect(result.last_contacted_at).toBeNull();
   });
 
@@ -535,5 +535,19 @@ describe('splitRepeatLeads', () => {
     ]);
     expect(leads.map((l) => l.lead_id)).toEqual(['new', 'blank1', 'blank2']);
     expect(repeats.map((l) => l.lead_id)).toEqual(['old']);
+  });
+});
+
+describe('lists without column names', () => {
+  it('keeps the first person and finds the phone column by its contents', () => {
+    const { headers, rows } = parseCSV('Anjali,Kochi,+91 98470 00001\nBiju,Thrissur,9895000002');
+    expect(rows).toHaveLength(2);
+    const mapping = guessColumnMapping(headers, rows);
+    expect(mapRowsToLeadsWithHeaders(headers, rows, mapping)[0]).toMatchObject({ name: 'Anjali', phone: '+91 98470 00001' });
+  });
+
+  it('finds the phone column when its name is unfamiliar', () => {
+    const { headers, rows } = parseCSV('Party,Place,Cell\nAnjali,Kochi,9847000001');
+    expect(guessColumnMapping(headers, rows)).toMatchObject({ name: 'party', phone: 'cell' });
   });
 });

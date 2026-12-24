@@ -218,8 +218,8 @@ export function PrivacyPage() {
 
       <Section title="4. Who else is involved">
         <p>
-          We use Supabase to host the database and authentication, and Razorpay to take payments.
-          Both process data on our instructions. We do not share your data with anyone else, and we
+          We use MongoDB Atlas to host the database, Vercel to run the app, Razorpay to take payments
+          and Resend to send password emails. They process data on our instructions. We do not share your data with anyone else, and we
           do not sell it or use it for advertising.
         </p>
       </Section>
@@ -227,9 +227,8 @@ export function PrivacyPage() {
       <Section title="5. How it is protected">
         <p>
           Data is transmitted over encrypted connections and stored in a managed database. Every
-          table enforces row-level access rules, so a signed-in customer can only reach records
-          belonging to their own workspace. Passwords are stored hashed by our authentication
-          provider and are never visible to us.
+          request is limited to the signed-in account, so a customer can only reach their own
+          records. Passwords are stored hashed and are never visible to us.
         </p>
       </Section>
 

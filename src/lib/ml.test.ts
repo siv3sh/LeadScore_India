@@ -500,7 +500,7 @@ describe('ranking leads that still need a call', () => {
     expect(scoredLeads.map((l) => l.lead_id)).toEqual(['a', 'b']);
     expect(predictive).toBe(true);
     expect(scoredLeads[1].conversion_probability).toBeGreaterThan(scoredLeads[0].conversion_probability);
-    expect(scoredLeads[1].score_reason).toContain('of 40 past Google leads converted');
+    expect(scoredLeads[1].score_reason).toContain('of 40 past Google enquiries bought');
   });
 
   it('leans on the usual pattern while results are few', () => {

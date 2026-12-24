@@ -1,13 +1,8 @@
-import type { Subscription } from '@/types';
+import type { Account } from '../types/index.js';
 
-/**
- * Must match the interval in 20260917093000_enforce_free_trial_window.sql. The
- * database is what actually enforces the window; this constant only labels it.
- */
 export const TRIAL_DAYS = 14;
 
 export interface TrialState {
-  /** Free plan, inside a window the database will enforce. */
   active: boolean;
   expired: boolean;
   /** Whole days remaining, rounded up so the final hours read as "1 day left". */
@@ -22,12 +17,12 @@ const DAY_MS = 86400000;
  * Paid plans and rows without a window are not on trial, so upgrading silences
  * every trial message without needing the stamp cleared.
  */
-export function getTrialState(subscription: Subscription | null): TrialState {
-  if (!subscription || subscription.plan !== 'free' || !subscription.trial_ends_at) {
+export function getTrialState(account: Pick<Account, 'plan' | 'trialEndsAt' | 'periodEndsAt'> | null): TrialState {
+  if (!account || account.plan !== 'free' || !account.trialEndsAt) {
     return NOT_ON_TRIAL;
   }
 
-  const endsAt = new Date(subscription.trial_ends_at);
+  const endsAt = new Date(account.trialEndsAt);
   if (isNaN(endsAt.getTime())) return NOT_ON_TRIAL;
 
   // Both sides are absolute instants, so no timezone conversion is involved.
@@ -37,7 +32,7 @@ export function getTrialState(subscription: Subscription | null): TrialState {
   return { active: true, expired: false, daysLeft: Math.ceil(remaining / DAY_MS), endsAt };
 }
 
-/** Must match the grace interval in 20261222160000_production_hardening.sql. */
+/** Days after a paid plan ends during which people can still be added. */
 export const RENEWAL_GRACE_DAYS = 3;
 /** How early the dashboard starts asking for a renewal. */
 const RENEWAL_NOTICE_DAYS = 7;
@@ -50,9 +45,9 @@ export interface PaidPlanState {
   renewSoon: boolean;
 }
 
-export function getPaidPlanState(subscription: Subscription | null): PaidPlanState {
-  const endsAt = subscription?.current_period_end ? new Date(subscription.current_period_end) : null;
-  if (!subscription || subscription.plan === 'free' || !endsAt || isNaN(endsAt.getTime())) {
+export function getPaidPlanState(account: Pick<Account, 'plan' | 'trialEndsAt' | 'periodEndsAt'> | null): PaidPlanState {
+  const endsAt = account?.periodEndsAt ? new Date(account.periodEndsAt) : null;
+  if (!account || account.plan === 'free' || !endsAt || isNaN(endsAt.getTime())) {
     return { endsAt: null, ended: false, renewSoon: false };
   }
   const remaining = endsAt.getTime() - Date.now();

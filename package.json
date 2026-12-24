@@ -1,5 +1,5 @@
 {
-  "name": "vite-react-typescript-starter",
+  "name": "leadscore",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -8,14 +8,20 @@
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit -p tsconfig.app.json",
+    "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.node.json",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "dev:api": "tsx watch --env-file=.env server/dev.ts",
+    "make-admin": "tsx --env-file=.env server/make-admin.ts"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.57.4",
-    "animejs": "^4.5.0",
+    "@fontsource-variable/anek-devanagari": "^5.0.0",
+    "@fontsource-variable/anek-latin": "^5.0.0",
+    "@fontsource-variable/anek-malayalam": "^5.0.0",
+    "@hono/node-server": "^1.13.0",
+    "hono": "^4.6.0",
     "lucide-react": "^0.446.0",
+    "mongodb": "^6.12.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-router-dom": "^7.18.4",
@@ -23,6 +29,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.9.1",
+    "@types/node": "^22.0.0",
     "@types/react": "^18.3.5",
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^4.3.1",
@@ -33,6 +40,7 @@
     "globals": "^15.9.0",
     "postcss": "^8.4.35",
     "tailwindcss": "^3.4.1",
+    "tsx": "^4.19.0",
     "typescript": "^5.5.3",
     "typescript-eslint": "^8.3.0",
     "vite": "^5.4.2",

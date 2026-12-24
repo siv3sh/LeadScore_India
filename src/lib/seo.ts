@@ -4,9 +4,9 @@ import { COMPANY } from '@/lib/company';
 export const SITE_URL = 'https://leadscore.nuential.com';
 
 export const DEFAULT_TITLE =
-  `${COMPANY.tradeName} India — Rank Google Sheet leads for WhatsApp & calls`;
+  `${COMPANY.tradeName} India: know who to message today`;
 export const DEFAULT_DESCRIPTION =
-  'Not a CRM. Upload a CSV or Google Sheet, get a ranked call and WhatsApp list for Indian small businesses — who to contact first from your own past leads.';
+  'Add the enquiries in your Excel or Google Sheet and get today’s WhatsApp and call list, with follow-ups remembered. For small businesses in India.';
 
 const ROUTE_SEO: Record<
   string,
@@ -16,6 +16,11 @@ const ROUTE_SEO: Record<
     title: DEFAULT_TITLE,
     description: DEFAULT_DESCRIPTION,
   },
+  '/people': { title: `People — ${COMPANY.tradeName}`, description: DEFAULT_DESCRIPTION, robots: 'noindex' },
+  '/add': { title: `Add people — ${COMPANY.tradeName}`, description: DEFAULT_DESCRIPTION, robots: 'noindex' },
+  '/results': { title: `Results — ${COMPANY.tradeName}`, description: DEFAULT_DESCRIPTION, robots: 'noindex' },
+  '/settings': { title: `Settings — ${COMPANY.tradeName}`, description: DEFAULT_DESCRIPTION, robots: 'noindex' },
+  '/reset': { title: `New password — ${COMPANY.tradeName}`, description: DEFAULT_DESCRIPTION, robots: 'noindex' },
   '/login': {
     title: `Sign in — ${COMPANY.tradeName}`,
     description: `Sign in to ${COMPANY.tradeName} to see today's prioritized lead list.`,
