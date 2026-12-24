@@ -32,7 +32,10 @@ interface Draft {
 }
 
 export default function ImportPage() {
-  const { refresh } = useAuth();
+  const { account, refresh } = useAuth();
+  // Kept here so nothing typed is lost when a list cannot be read.
+  const [pasted, setPasted] = useState('');
+  const [url, setUrl] = useState(account?.sheet?.url ?? '');
   const [way, setWay] = useState<Way>('file');
   const [draft, setDraft] = useState<Draft | null>(null);
   const [summary, setSummary] = useState<ImportSummary | null>(null);
@@ -115,9 +118,9 @@ export default function ImportPage() {
         {error && <Notice tone="error">{error}</Notice>}
         {way === 'file' && <FileWay onFile={(file) => void readFile(file)} />}
         {way === 'paste' && (
-          <PasteWay onPaste={(text) => void run('Reading…', async () => review(text, null))} />
+          <PasteWay text={pasted} setText={setPasted} onPaste={() => void run('Reading…', async () => review(pasted, null))} />
         )}
-        {way === 'sheet' && <SheetWay onUrl={(url) => void readSheet(url)} />}
+        {way === 'sheet' && <SheetWay url={url} setUrl={setUrl} onUrl={() => void readSheet(url)} />}
         {way === 'one' && <OnePerson />}
       </div>
     </>
@@ -149,10 +152,9 @@ function FileWay({ onFile }: { onFile: (file: File) => void }) {
   );
 }
 
-function PasteWay({ onPaste }: { onPaste: (text: string) => void }) {
-  const [text, setText] = useState('');
+function PasteWay({ text, setText, onPaste }: { text: string; setText: (text: string) => void; onPaste: () => void }) {
   return (
-    <form onSubmit={(e) => { e.preventDefault(); onPaste(text); }}>
+    <form onSubmit={(e) => { e.preventDefault(); onPaste(); }}>
       <label htmlFor="paste" className="field-label">Copy rows from Excel or Google Sheets and paste them here</label>
       <textarea id="paste" rows={8} required value={text} onChange={(e) => setText(e.target.value)} placeholder={'Anjali, 98470 00000\nRahul, 98950 00000'} className="input-field" />
       <button disabled={!text.trim()} className="btn-primary mt-3">Check the list</button>
@@ -160,11 +162,9 @@ function PasteWay({ onPaste }: { onPaste: (text: string) => void }) {
   );
 }
 
-function SheetWay({ onUrl }: { onUrl: (url: string) => void }) {
-  const { account } = useAuth();
-  const [url, setUrl] = useState(account?.sheet?.url ?? '');
+function SheetWay({ url, setUrl, onUrl }: { url: string; setUrl: (url: string) => void; onUrl: () => void }) {
   return (
-    <form onSubmit={(e) => { e.preventDefault(); onUrl(url); }}>
+    <form onSubmit={(e) => { e.preventDefault(); onUrl(); }}>
       <p className="mb-4">Connect the Sheet where your enquiries arrive. New rows join your list by themselves when you open LeadScore.</p>
       <ol className="list-decimal pl-6 mb-4 space-y-1">
         <li>In your Sheet, tap Share.</li>
@@ -331,7 +331,7 @@ function Done({ summary }: { summary: ImportSummary }) {
     summary.updated > 0 && `${count(summary.updated, 'person was', 'people were')} already on your list and ${summary.updated === 1 ? 'was' : 'were'} updated.`,
     summary.history > 0 && `${count(summary.history, 'past result', 'past results')} saved to improve the ranking. These do not use up your plan.`,
     summary.repeats > 0 && `${count(summary.repeats, 'repeat enquiry was', 'repeat enquiries were')} merged, so nobody is called twice.`,
-    summary.noPhone > 0 && `${count(summary.noPhone, 'row was', 'rows were')} left out for having no phone number.`,
+    summary.noPhone > 0 && `${count(summary.noPhone, 'row was', 'rows were')} left out without a usable phone number.`,
     summary.overLimit > 0 && `${count(summary.overLimit, 'person did', 'people did')} not fit in this month’s plan. The newest enquiries were added first.`,
   ].filter(Boolean);
   return (
