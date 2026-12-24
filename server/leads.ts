@@ -1,4 +1,5 @@
-import { ObjectId, type AnyBulkWriteOperation, type Filter } from 'mongodb';
+import { MongoServerError, ObjectId, type AnyBulkWriteOperation, type Filter } from 'mongodb';
+import { cleanPhone } from '../src/lib/phone.js';
 import {
   mapRowsToLeadsWithHeaders,
   normalizeSource,
@@ -22,6 +23,7 @@ import type {
 import {
   ensureIndexes,
   leads,
+  removedLeads,
   users,
   type LeadDoc,
   type LeadProgress,
@@ -187,8 +189,8 @@ function newLead(userId: ObjectId, raw: RawLead, key: string, boughtBefore: bool
  */
 function changesFrom(existing: LeadDoc, incoming: LeadDoc): Partial<LeadDoc> {
   const changes: Partial<LeadDoc> = { importedStatus: incoming.importedStatus };
-  if (incoming.name) changes.name = incoming.name;
-  if (incoming.city) changes.city = incoming.city;
+  if (incoming.name && !existing.name) changes.name = incoming.name;
+  if (incoming.city && !existing.city) changes.city = incoming.city;
 
   const enquiredAgain =
     incoming.enquiredAt && existing.enquiredAt && incoming.enquiredAt > existing.enquiredAt;
@@ -210,8 +212,10 @@ function changesFrom(existing: LeadDoc, incoming: LeadDoc): Partial<LeadDoc> {
 export async function importLeads(
   user: UserDoc,
   csvText: string,
-  mapping: ColumnMapping
+  mapping: ColumnMapping,
+  { isSync = false } = {}
 ): Promise<ImportSummary> {
+  if (!csvText.trim()) throw new UserError('That list is empty.');
   const { headers, rows } = parseCSV(csvText);
   if (rows.length === 0) throw new UserError('No people found. Include at least one row below the column names.');
   const mapped = mapRowsToLeadsWithHeaders(headers, rows, mapping);
@@ -238,9 +242,18 @@ export async function importLeads(
     for await (const lead of found) existing.set(lead.phoneKey, lead);
   });
 
+  const removed = new Set<string>();
+  if (isSync) {
+    for await (const { phoneKey: key } of (await removedLeads()).find({ userId: user._id })) removed.add(key);
+  } else {
+    // Adding a list by hand is a clear wish to have everyone on it.
+    await (await removedLeads()).deleteMany({ userId: user._id, phoneKey: { $in: incoming.map((l) => l.phoneKey) } });
+  }
+
   const updates: AnyBulkWriteOperation<LeadDoc>[] = [];
   const fresh: LeadDoc[] = [];
   for (const lead of incoming) {
+    if (removed.has(lead.phoneKey)) continue;
     const before = existing.get(lead.phoneKey);
     if (before) {
       updates.push({ updateOne: { filter: { _id: before._id }, update: { $set: changesFrom(before, lead) } } });
@@ -279,11 +292,14 @@ export async function importLeads(
   };
 }
 
+const isDuplicate = (err: unknown) => err instanceof MongoServerError && err.code === 11000;
+
 export async function addLead(
   user: UserDoc,
   input: { name: string; phone: string; city: string; source: string; note: string }
 ): Promise<LeadView> {
   const key = phoneKey(input.phone);
+  const phone = cleanPhone(input.phone);
   if (!key) throw new UserError('Enter a 10-digit phone number.');
   await ensureIndexes();
   const collection = await leads();
@@ -296,6 +312,7 @@ export async function addLead(
     user._id,
     {
       ...input,
+      phone,
       source: normalizeSource(input.source),
       lead_id: '',
       created_at: new Date().toISOString(),
@@ -309,7 +326,15 @@ export async function addLead(
   );
   lead.note = input.note;
   await collection.deleteMany({ userId: user._id, demo: true });
-  await collection.insertOne(lead);
+  try {
+    await collection.insertOne(lead);
+  } catch (err) {
+    // The same person was added a moment ago, from a double tap or another device.
+    if (!isDuplicate(err)) throw err;
+    await (await users()).updateOne({ _id: user._id }, { $inc: { 'usage.count': -1 } });
+    throw new UserError('This number is already on your list.', 409);
+  }
+  await (await removedLeads()).deleteOne({ userId: user._id, phoneKey: key });
   await rankLeads(user._id);
   return toView((await collection.findOne({ _id: lead._id }))!);
 }
@@ -405,8 +430,16 @@ async function findLead(user: UserDoc, id: ObjectId): Promise<LeadDoc> {
 
 async function saveProgress(lead: LeadDoc, changes: Partial<LeadProgress>): Promise<LeadView> {
   const update = { ...changes, undo: progressOf(lead) };
-  await (await leads()).updateOne({ _id: lead._id, userId: lead.userId }, { $set: update });
-  return toView({ ...lead, ...update });
+  const collection = await leads();
+  // Matching the last state means a double tap counts as one try, not two.
+  const { matchedCount } = await collection.updateOne(
+    { _id: lead._id, userId: lead.userId, attempts: lead.attempts, state: lead.state },
+    { $set: update }
+  );
+  if (matchedCount === 1) return toView({ ...lead, ...update });
+  const current = await collection.findOne({ _id: lead._id, userId: lead.userId });
+  if (!current) throw new UserError('That person is no longer on your list.', 404);
+  return toView(current);
 }
 
 /** Called when WhatsApp or the dialler is opened. */
@@ -509,13 +542,26 @@ export async function editLead(
   if (key !== lead.phoneKey && (await collection.findOne({ userId: user._id, phoneKey: key }))) {
     throw new UserError('Someone else on your list has that number.', 409);
   }
-  const update = { ...changes, phoneKey: key };
-  await collection.updateOne({ _id: id, userId: user._id }, { $set: update });
+  const update = { ...changes, phone: cleanPhone(changes.phone), phoneKey: key };
+  try {
+    await collection.updateOne({ _id: id, userId: user._id }, { $set: update });
+  } catch (err) {
+    if (isDuplicate(err)) throw new UserError('Someone else on your list has that number.', 409);
+    throw err;
+  }
+  if (key !== lead.phoneKey) await rememberRemoved(user, lead.phoneKey);
   return toView({ ...lead, ...update });
 }
 
 export async function deleteLead(user: UserDoc, id: ObjectId): Promise<void> {
-  await (await leads()).deleteOne({ _id: id, userId: user._id });
+  const lead = await (await leads()).findOneAndDelete({ _id: id, userId: user._id });
+  if (lead) await rememberRemoved(user, lead.phoneKey);
+}
+
+/** The Sheet still has this number, and would otherwise add it again. */
+async function rememberRemoved(user: UserDoc, key: string): Promise<void> {
+  if (!user.sheet) return;
+  await (await removedLeads()).updateOne({ userId: user._id, phoneKey: key }, { $set: { phoneKey: key } }, { upsert: true });
 }
 
 const STATUS_LABELS: Record<LeadStatus, string> = {
@@ -528,9 +574,9 @@ const STATUS_LABELS: Record<LeadStatus, string> = {
 
 function csvCell(value: unknown): string {
   let cell = String(value ?? '');
-  // Excel runs a cell that starts like a formula. Phone numbers such as +91…
-  // also start with a sign, so those are left alone.
-  if (/^[=@]|^[+-](?!\d)/.test(cell)) cell = `'${cell}`;
+  // Excel runs a cell that starts like a formula. A whole phone number such as
+  // +91 98470 00000 also starts with a sign, so those are left alone.
+  if (/^\s*[=@+-]/.test(cell) && !/^\+[\d\s()-]+$/.test(cell)) cell = `'${cell}`;
   return /[",\r\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
 }
 

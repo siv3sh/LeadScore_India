@@ -25,7 +25,9 @@ async function fetchFromGoogle(start: URL): Promise<Response | null> {
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     // Private Sheets redirect to accounts.google.com, which stops here.
     if (url.protocol !== 'https:' || !isGoogleHost(url.hostname)) return null;
-    const response = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(20_000) });
+    const response = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(20_000) }).catch(() => {
+      throw new UserError('Google took too long to answer. Please try again.', 502);
+    });
     const location = response.headers.get('location');
     if (response.status < 300 || response.status >= 400 || !location) return response;
     await response.body?.cancel();
@@ -42,6 +44,9 @@ export async function downloadSheet(link: string): Promise<string> {
     throw new UserError(err instanceof Error ? err.message : 'That link does not work.');
   }
   const response = await fetchFromGoogle(url);
+  if (response?.status === 404 || response?.status === 400) {
+    throw new UserError('That Sheet or tab was not found. Open it in Google Sheets and copy the link again.', 502);
+  }
   if (!response?.ok) throw new UserError(NOT_SHARED, 502);
 
   const decoder = new TextDecoder();
@@ -77,7 +82,7 @@ export async function syncSheet(user: UserDoc): Promise<ImportSummary> {
     const { name, phone } = user.sheet.mapping;
     const mapping =
       headers.includes(name) && headers.includes(phone) ? user.sheet.mapping : guessColumnMapping(headers, rows);
-    const summary = await importLeads(user, csv, mapping);
+    const summary = await importLeads(user, csv, mapping, { isSync: true });
     await collection.updateOne(
       { _id: user._id },
       { $set: { 'sheet.syncedAt': new Date(), 'sheet.error': null, 'sheet.mapping': mapping } }

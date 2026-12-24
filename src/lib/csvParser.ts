@@ -1,3 +1,7 @@
+import { cleanPhone, phoneKey } from './phone.js';
+
+export { phoneKey };
+
 export interface RawLead {
   lead_id: string;
   name: string;
@@ -81,6 +85,8 @@ function parseCSVLine(line: string): string[] {
  */
 export function normalizeStatus(value: string): string {
   const key = value.toLowerCase().trim().replace(/[\s-]+/g, '_');
+  // Words such as "constructor" exist on every object, so look only at our own.
+  if (key in {}) return 'unknown';
   return STATUS_ALIASES[key] ?? (key || 'unknown');
 }
 
@@ -133,6 +139,7 @@ const SOURCE_ALIASES: Record<string, string> = {
 /** Unknown sources are kept as typed, so the upload can warn about them. */
 export function normalizeSource(value: string): string {
   const cleaned = value.toLowerCase().trim();
+  if (cleaned in {}) return 'other';
   return SOURCE_ALIASES[cleaned.replace(/[^a-z0-9]/g, '')] ?? (cleaned || 'other');
 }
 
@@ -176,8 +183,20 @@ function parseNumericDate(match: RegExpExecArray, monthFirst: boolean): string |
 // created_at and last_contacted_at land in timestamptz columns, so anything
 // unparseable has to become null here rather than reaching Postgres.
 function normalizeTimestamp(value: string, monthFirst = false): string | null {
-  const trimmed = value.trim();
+  const date = readTimestamp(value, monthFirst);
+  if (!date) return null;
+  // A typo such as 2206 would otherwise keep that person at the top for good.
+  const year = Number(date.slice(0, 4));
+  return year >= 2000 && Date.parse(date) < Date.now() + 2 * 86400000 ? date : null;
+}
+
+function readTimestamp(value: string, monthFirst: boolean): string | null {
+  const trimmed = value.trim().replace(/^(\d{1,2})(st|nd|rd|th)\b/i, '$1');
   if (!trimmed) return null;
+  // How Excel stores a date when its cell is not formatted as one: days since 1900.
+  if (/^[34]\d{4}(\.\d+)?$|^5[0-4]\d{3}(\.\d+)?$/.test(trimmed)) {
+    return new Date(1899, 11, 30 + Math.floor(Number(trimmed))).toISOString();
+  }
   // Flag columns encoded as 0/1 would otherwise parse as years.
   if (/^\d{1,3}$/.test(trimmed)) return null;
   const numeric = NUMERIC_DATE.exec(trimmed);
@@ -187,18 +206,40 @@ function normalizeTimestamp(value: string, monthFirst = false): string | null {
   return parsed.toISOString();
 }
 
-function parseDelimitedLine(line: string, delimiter: ',' | '\t'): string[] {
-  if (delimiter === '\t') {
-    return line.split('\t').map((s) => s.trim());
+type Delimiter = ',' | '\t' | ';';
+
+function parseDelimitedLine(line: string, delimiter: Delimiter): string[] {
+  if (delimiter !== ',') {
+    return line.split(delimiter).map((s) => s.trim());
   }
   return parseCSVLine(line);
 }
 
-function detectDelimiter(headerLine: string): ',' | '\t' {
-  const tabs = headerLine.split('\t').length;
-  const commas = parseCSVLine(headerLine).length;
-  // Google Sheets paste is tab-separated; prefer tabs when they yield more columns.
-  return tabs > commas ? '\t' : ',';
+/** Google Sheets paste is tab-separated, and some versions of Excel save with semicolons. */
+function detectDelimiter(lines: string[]): Delimiter {
+  // The first line with columns decides, since a title may come before it.
+  for (const line of lines.slice(0, TITLE_ROWS)) {
+    const commas = parseCSVLine(line).length;
+    const tabs = line.split('\t').length;
+    const semicolons = line.split(';').length;
+    if (Math.max(commas, tabs, semicolons) < 2) continue;
+    if (tabs > commas) return '\t';
+    return semicolons > commas ? ';' : ',';
+  }
+  return ',';
+}
+
+/** How far down to look for the column names below a title such as "Leads 2026". */
+const TITLE_ROWS = 10;
+const PHONE_COLUMN = /phone|mobile|whats ?app|contact|number|\bmob\b|\bph\b/i;
+
+/** Drops title rows, so the row naming a phone column comes first. */
+function withoutTitle(records: string[][]): string[][] {
+  if (records.length === 0 || records[0].some((cell) => PHONE_COLUMN.test(cell) || looksLikePhone(cell))) return records;
+  const at = records
+    .slice(0, TITLE_ROWS)
+    .findIndex((row) => row.filter(Boolean).length > 1 && row.some((cell) => PHONE_COLUMN.test(cell) && !/\d/.test(cell)));
+  return at > 0 ? records.slice(at) : records;
 }
 
 /**
@@ -206,7 +247,7 @@ function detectDelimiter(headerLine: string): ',' | '\t' {
  * notes often do). Returns null when a quote is never closed: read this way, one
  * stray quote would swallow every lead after it.
  */
-function parseQuotedText(text: string, delimiter: ',' | '\t'): string[][] | null {
+function parseQuotedText(text: string, delimiter: Delimiter): string[][] | null {
   const records: string[][] = [];
   let record: string[] = [];
   let cell = '';
@@ -242,17 +283,18 @@ function parseQuotedText(text: string, delimiter: ',' | '\t'): string[][] | null
 }
 
 function looksLikePhone(value: string): boolean {
-  return /^[+\d][\d\s()-]*$/.test(value) && /^\d{10,13}$/.test(value.replace(/\D/g, ''));
+  const phone = cleanPhone(value);
+  return /^[+\d][\d\s()-]*$/.test(phone) && /^\d{10,13}$/.test(phone.replace(/\D/g, ''));
 }
 
 export function parseCSV(text: string): { headers: string[]; rows: string[][] } {
   const lines = text.trim().split(/\r?\n/).filter((l) => l.trim().length > 0);
   if (lines.length === 0) throw new Error('CSV file is empty');
 
-  const delimiter = detectDelimiter(lines[0]);
-  const records =
-    parseQuotedText(text.trim(), delimiter) ??
-    lines.map((line) => parseDelimitedLine(line, delimiter));
+  const delimiter = detectDelimiter(lines);
+  const records = withoutTitle(
+    parseQuotedText(text.trim(), delimiter) ?? lines.map((line) => parseDelimitedLine(line, delimiter))
+  );
   const [headerRow = [], ...rows] = records;
   // Copied contacts often start straight at the first person, with no header row.
   if (headerRow.some(looksLikePhone)) {
@@ -301,7 +343,7 @@ export function guessColumnMapping(headers: string[], rows: string[][] = []): Co
     (_, i) => sample.length > 0 && sample.filter((row) => looksLikePhone(row[i] ?? '')).length > sample.length / 2
   );
   const phone =
-    findCol(['phone', 'mobile', 'whatsapp', 'number', 'contact']) ?? headers[phoneLike] ?? headers[1];
+    findCol(['phone', 'mobile', 'whatsapp', 'number', 'contact', 'mob', 'ph']) ?? headers[phoneLike] ?? headers[1];
 
   return {
     lead_id: findCol(['lead_id', 'leadid', 'id']),
@@ -355,7 +397,7 @@ export function mapRowsToLeadsWithHeaders(
     return {
       lead_id: getVal(idx.lead_id) || `lead_${i + 1}`,
       name: getVal(idx.name) || 'Unknown',
-      phone: getVal(idx.phone) || '',
+      phone: cleanPhone(getVal(idx.phone)),
       city: getVal(idx.city).trim(),
       source: normalizeSource(getVal(idx.source)),
       // Empty when missing or unreadable: guessing "today" would rank an old lead first.
@@ -366,12 +408,6 @@ export function mapRowsToLeadsWithHeaders(
       status: normalizeStatus(getVal(idx.status)),
     };
   });
-}
-
-/** Last ten digits, so +91, 0 and spacing variants of a number match. */
-export function phoneKey(phone: string | null): string | null {
-  const digits = (phone ?? '').replace(/\D/g, '');
-  return digits.length >= 10 ? digits.slice(-10) : null;
 }
 
 /**

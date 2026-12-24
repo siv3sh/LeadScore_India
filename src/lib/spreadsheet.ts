@@ -61,6 +61,17 @@ export function stripBom(text: string): string {
   return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
 }
 
+/** Excel's "Unicode text" is UTF-16, and older programs save in Windows-1252. */
+export function decodeText(bytes: Uint8Array): string {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes);
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes);
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder('windows-1252').decode(bytes);
+  }
+}
+
 export interface SheetContent {
   name: string;
   csv: string;
@@ -128,8 +139,9 @@ export function selectSheet(sheets: SheetContent[]): SheetSelection {
       'That workbook has no data in any sheet. Add your leads and upload it again.'
     );
   }
-  const [chosen, ...rest] = populated;
-  return { chosen, skipped: rest.map((sheet) => sheet.name) };
+  // A summary tab may come first; the people are on the tab with phone numbers.
+  const chosen = populated.find((sheet) => /\d{5}[\s-]?\d{5}/.test(sheet.csv)) ?? populated[0];
+  return { chosen, skipped: populated.filter((sheet) => sheet !== chosen).map((sheet) => sheet.name) };
 }
 
 export interface UploadRead {
@@ -140,6 +152,10 @@ export interface UploadRead {
 }
 
 async function readExcel(file: File): Promise<UploadRead> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (/^%PDF|^\x89PNG|^\xff\xd8/.test(String.fromCharCode(...bytes.slice(0, 4)))) {
+    throw new Error('That is a PDF or a picture with an Excel name. Open the original list in Excel and save it from there.');
+  }
   const { read, utils } = await loadSheetJs();
 
   let workbook;
@@ -147,7 +163,7 @@ async function readExcel(file: File): Promise<UploadRead> {
     // cellDates is not optional. Excel stores dates as serial numbers, and a
     // bare serial like 45917 parses as the year 45916 rather than failing —
     // it would sail through the timestamp check and wreck recency scoring.
-    workbook = read(await file.arrayBuffer(), { cellDates: true });
+    workbook = read(bytes, { cellDates: true });
   } catch {
     throw new Error(
       'Could not open that Excel file. It may be password-protected or damaged — try re-saving it, or export it as CSV.'
@@ -178,7 +194,7 @@ export async function readUploadAsCsv(file: File): Promise<UploadRead> {
   const kind = detectUploadKind(file.name);
   switch (kind) {
     case 'csv':
-      return { csvText: stripBom(await file.text()), sheetName: null, skippedSheets: [] };
+      return { csvText: stripBom(decodeText(new Uint8Array(await file.arrayBuffer()))), sheetName: null, skippedSheets: [] };
     case 'excel':
       return await readExcel(file);
     case null:

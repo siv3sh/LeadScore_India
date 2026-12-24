@@ -2,7 +2,7 @@ import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { MongoServerError, ObjectId } from 'mongodb';
 import { TRIAL_DAYS } from '../src/lib/trial.js';
-import { attempts, ensureIndexes, leads, resetTokens, sessions, users, type UserDoc } from './db.js';
+import { attempts, ensureIndexes, leads, removedLeads, resetTokens, sessions, users, type UserDoc } from './db.js';
 import { UserError } from './input.js';
 
 const DAY_MS = 86400000;
@@ -114,16 +114,17 @@ export async function changePassword(user: UserDoc, current: string, next: strin
   await setPassword(user._id, next);
 }
 
-/** Signs out every device, since the old password may have been known to others. */
+/** Signs out every device and cancels emailed links, since others may have had either. */
 async function setPassword(userId: ObjectId, password: string): Promise<void> {
   await (await users()).updateOne({ _id: userId }, { $set: { passwordHash: await hashPassword(password) } });
   await (await sessions()).deleteMany({ userId });
+  await (await resetTokens()).deleteMany({ userId });
 }
 
 export async function requestReset(email: string): Promise<void> {
   const apiKey = process.env.RESEND_API_KEY;
   const from = process.env.EMAIL_FROM;
-  const appUrl = process.env.APP_URL;
+  const appUrl = process.env.APP_URL?.replace(/\/+$/, '');
   if (!apiKey || !from || !appUrl) {
     throw new UserError('Password emails are not set up yet. Please contact support to reset it.', 500);
   }
@@ -138,6 +139,7 @@ export async function requestReset(email: string): Promise<void> {
   });
   const link = `${appUrl}/reset?token=${token}`;
   const response = await fetch('https://api.resend.com/emails', {
+    signal: AbortSignal.timeout(15_000),
     method: 'POST',
     headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -146,7 +148,7 @@ export async function requestReset(email: string): Promise<void> {
       subject: 'Reset your LeadScore password',
       text: `Open this link to set a new password. It works for ${RESET_MINUTES} minutes.\n\n${link}\n\nIf you did not ask for this, ignore this email.`,
     }),
-  });
+  }).catch((err: unknown) => new Response(String(err), { status: 502 }));
   if (!response.ok) {
     console.error('Reset email failed', response.status, await response.text());
     throw new UserError('The email could not be sent. Please try again.', 502);
@@ -158,7 +160,7 @@ export async function resetPassword(token: string, password: string): Promise<Ob
     _id: hashToken(token),
     expiresAt: { $gt: new Date() },
   });
-  if (!entry) throw new UserError('That link has expired. Ask for a new one.');
+  if (!entry) throw new UserError('That link has expired. Ask for a new one.', 410);
   await setPassword(entry.userId, password);
   return entry.userId;
 }
@@ -168,6 +170,8 @@ export async function deleteAccount(user: UserDoc, password: string): Promise<vo
     throw new UserError('That password is not right.');
   }
   await (await leads()).deleteMany({ userId: user._id });
+  await (await removedLeads()).deleteMany({ userId: user._id });
   await (await sessions()).deleteMany({ userId: user._id });
+  await (await resetTokens()).deleteMany({ userId: user._id });
   await (await users()).deleteOne({ _id: user._id });
 }

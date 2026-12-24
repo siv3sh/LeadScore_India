@@ -1,9 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import Plans from '@/components/Plans';
+import { PasswordInput } from '@/components/PasswordInput';
 import { Notice } from '@/components/ui';
 import { api, errorText } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { passwordProblem } from '@/lib/password';
 import { COMPANY, LEGAL_LINKS } from '@/lib/company';
 import { relativeDay } from '@/lib/display';
 import { DEFAULT_CUSTOM_MESSAGE, LANGUAGES, whatsappTemplateMessage } from '@/lib/outreach';
@@ -161,13 +163,15 @@ function GoogleSheet({ account }: { account: Account }) {
 }
 
 function Password() {
-  const { setAccount } = useAuth();
+  const { account, setAccount } = useAuth();
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [state, setState] = useState<{ tone: 'error' | 'success'; text: string } | null>(null);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
+    const problem = passwordProblem(next, account?.email);
+    if (problem) return setState({ tone: 'error', text: problem });
     try {
       setAccount(await api<Account>('/me/password', { method: 'POST', body: { current, next } }));
       setCurrent('');
@@ -181,14 +185,8 @@ function Password() {
   return (
     <form onSubmit={save} className="space-y-4">
       <div className="grid sm:grid-cols-2 gap-4">
-        <div>
-          <label htmlFor="pw-current" className="field-label">Current password</label>
-          <input id="pw-current" type="password" required autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} className="input-field" />
-        </div>
-        <div>
-          <label htmlFor="pw-next" className="field-label">New password</label>
-          <input id="pw-next" type="password" required minLength={8} autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} className="input-field" />
-        </div>
+        <PasswordInput id="pw-current" label="Current password" value={current} onChange={setCurrent} />
+        <PasswordInput id="pw-next" label="New password" isNew value={next} onChange={setNext} />
       </div>
       {state && <Notice tone={state.tone}>{state.text}</Notice>}
       <button className="btn-secondary">Change password</button>

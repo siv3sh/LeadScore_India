@@ -34,7 +34,12 @@ async function send<T>(path: string, init: RequestInit): Promise<T> {
   if (!response.ok) {
     // A 401 from an /auth path means a wrong password, not an ended session.
     if (response.status === 401 && !path.startsWith('/auth/')) signedOutListeners.forEach((run) => run());
-    throw new ApiError(data?.error ?? 'Something went wrong. Please try again.', response.status);
+    // The host answers these itself, without our wording.
+    const hostError =
+      response.status === 413 ? 'That list is too big to send at once. Split it into smaller files.'
+      : response.status === 504 ? 'That took too long. Check your list before trying again, as some of it may be saved.'
+      : 'Something went wrong. Please try again.';
+    throw new ApiError(data?.error ?? hostError, response.status);
   }
   return data as T;
 }

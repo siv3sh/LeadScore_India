@@ -5,10 +5,11 @@ import { Notice, Spinner } from '@/components/ui';
 import { api, apiUpload, errorText } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import {
-  guessColumnMapping, mapRowsToLeadsWithHeaders, normalizeStatus, parseCSV, phoneKey, SOURCES,
+  guessColumnMapping, mapRowsToLeadsWithHeaders, normalizeStatus, parseCSV, phoneKey, RESOLVED_STATUSES, SOURCES,
   type ColumnMapping,
 } from '@/lib/csvParser';
 import { formatSource } from '@/lib/display';
+import { isShortened } from '@/lib/phone';
 import { readUploadAsCsv } from '@/lib/spreadsheet';
 import type { ImportSummary } from '@/types';
 
@@ -171,7 +172,7 @@ function SheetWay({ onUrl }: { onUrl: (url: string) => void }) {
         <li>Copy the link and paste it here.</li>
       </ol>
       <label htmlFor="sheet-url" className="field-label">Sheet link</label>
-      <input id="sheet-url" type="url" required value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://docs.google.com/spreadsheets/…" className="input-field" />
+      <input id="sheet-url" type="text" inputMode="url" required value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://docs.google.com/spreadsheets/…" className="input-field" />
       <p className="mt-2 text-base text-slate-700">Anyone who has this link can see the Sheet, so do not share the link further.</p>
       <button className="btn-primary mt-3">Check the list</button>
     </form>
@@ -251,8 +252,10 @@ function Review({ draft, error, onBack, onAdd }: {
   const [mapping, setMapping] = useState(draft.mapping);
   const sample = mapRowsToLeadsWithHeaders(draft.headers, draft.rows.slice(0, 3), mapping);
   const phoneFound = sample.some((lead) => phoneKey(lead.phone));
+  const phoneIndex = draft.headers.indexOf(mapping.phone);
+  const shortened = draft.rows.filter((row) => isShortened(row[phoneIndex] ?? '')).length;
   const statusIndex = draft.headers.indexOf(mapping.status);
-  const learned = statusIndex >= 0 && draft.rows.some((row) => normalizeStatus(row[statusIndex] ?? '') in RESULT_LABELS);
+  const learned = statusIndex >= 0 && draft.rows.some((row) => RESOLVED_STATUSES.includes(normalizeStatus(row[statusIndex] ?? '')));
 
   return (
     <>
@@ -261,6 +264,16 @@ function Review({ draft, error, onBack, onAdd }: {
       <div className="mt-4 space-y-4">
         {draft.note && <Notice tone="info">{draft.note}</Notice>}
         {error && <Notice tone="error">{error}</Notice>}
+        {!phoneFound && shortened === 0 && (
+          <Notice tone="error">No phone numbers found in the first rows. Choose the phone column below, or add phone numbers to your list.</Notice>
+        )}
+        {shortened > 0 && (
+          <Notice tone="error">
+            Excel has shortened {shortened === 1 ? 'one phone number' : `${shortened} phone numbers`} to something like
+            9.85E+09, so the real digits are gone from this file. In your original sheet, select the phone column, set
+            its format to Number with no decimals, and save it again.
+          </Notice>
+        )}
         <ul className="card divide-y divide-line">
           {sample.map((lead, i) => (
             <li key={i} className="px-4 py-3">

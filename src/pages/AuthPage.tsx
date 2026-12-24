@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import BrandLogo from '@/components/BrandLogo';
+import { PasswordInput } from '@/components/PasswordInput';
 import { Notice } from '@/components/ui';
 import { api, errorText } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { LEGAL_LINKS } from '@/lib/company';
+import { passwordProblem } from '@/lib/password';
 import { TRIAL_DAYS } from '@/lib/trial';
 import { PLANS, type Account } from '@/types';
 
@@ -20,6 +22,8 @@ export default function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    const problem = mode === 'signup' ? passwordProblem(form.password, form.email) : null;
+    if (problem) return setError(problem);
     setBusy(true);
     setError(null);
     try {
@@ -67,15 +71,10 @@ export default function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
           <input id="email" type="email" required autoComplete="email" value={form.email} onChange={set('email')} className="input-field" />
         </div>
         {!forgot && (
-          <div>
-            <label htmlFor="password" className="field-label">Password</label>
-            <input
-              id="password" type="password" required minLength={mode === 'signup' ? 8 : undefined}
-              autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-              value={form.password} onChange={set('password')} className="input-field"
-            />
-            {mode === 'signup' && <p className="mt-1 text-base text-slate-700">At least 8 characters.</p>}
-          </div>
+          <PasswordInput
+            id="password" label="Password" isNew={mode === 'signup'}
+            value={form.password} onChange={(password) => setForm({ ...form, password })}
+          />
         )}
         <button disabled={busy || sent} className="btn-primary w-full min-h-12">
           {forgot ? 'Email me a link' : mode === 'signup' ? 'Create account' : 'Sign in'}

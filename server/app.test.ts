@@ -45,7 +45,7 @@ describe.skipIf(!uri)('API', () => {
   }
   async function signedUp(email = 'a@shop.in') {
     const call = browser();
-    const { status } = await call('POST', '/auth/signup', { email, password: 'long-enough', businessName: 'Shop' });
+    const { status } = await call('POST', '/auth/signup', { email, password: 'long-enough-1', businessName: 'Shop' });
     expect(status).toBe(200);
     return call;
   }
@@ -65,11 +65,11 @@ describe.skipIf(!uri)('API', () => {
       expect((await call('GET', '/me')).data).toBeNull();
       expect((await call('GET', '/today')).status).toBe(401);
       expect((await call('POST', '/auth/login', { email: 'a@shop.in', password: 'wrong-one' })).status).toBe(401);
-      expect((await call('POST', '/auth/login', { email: ' A@Shop.in ', password: 'long-enough' })).status).toBe(200);
+      expect((await call('POST', '/auth/login', { email: ' A@Shop.in ', password: 'long-enough-1' })).status).toBe(200);
     });
     it('allows one account per email, even at the same moment', async () => {
       const results = await Promise.all([1, 2, 3].map(() =>
-        browser()('POST', '/auth/signup', { email: 'x@y.in', password: 'long-enough', businessName: 'S' })));
+        browser()('POST', '/auth/signup', { email: 'x@y.in', password: 'long-enough-1', businessName: 'S' })));
       expect(results.map((r) => r.status).sort()).toEqual([200, 409, 409]);
     });
     it('does not accept query objects as credentials', async () => {
@@ -91,9 +91,9 @@ describe.skipIf(!uri)('API', () => {
       vi.stubGlobal('fetch', mail);
       await browser()('POST', '/auth/forgot', { email: 'a@shop.in' });
       const token = /token=([\w-]+)/.exec(JSON.parse(mail.mock.calls[0][1]!.body as string).text)![1];
-      expect((await browser()('POST', '/auth/reset', { token, password: 'brand-new-one' })).status).toBe(200);
+      expect((await browser()('POST', '/auth/reset', { token, password: 'brand-new-1' })).status).toBe(200);
       expect((await other('GET', '/today')).status).toBe(401);
-      expect((await browser()('POST', '/auth/reset', { token, password: 'brand-new-two' })).status).toBe(400);
+      expect((await browser()('POST', '/auth/reset', { token, password: 'brand-new-2' })).status).toBe(410);
       // Unknown addresses look the same and send nothing.
       expect((await browser()('POST', '/auth/forgot', { email: 'no@one.in' })).status).toBe(200);
       expect(mail).toHaveBeenCalledTimes(1);
@@ -107,9 +107,98 @@ describe.skipIf(!uri)('API', () => {
       const call = await signedUp();
       await importCsv(call, [`Asha,${phone(1)},fb,${day(1)},new`]);
       expect((await call('POST', '/me/delete', { password: 'wrong' })).status).toBe(400);
-      expect((await call('POST', '/me/delete', { password: 'long-enough' })).status).toBe(200);
+      expect((await call('POST', '/me/delete', { password: 'long-enough-1' })).status).toBe(200);
       expect(await db().collection('leads').countDocuments()).toBe(0);
       expect(await db().collection('users').countDocuments()).toBe(0);
+    });
+  });
+
+  describe('awkward and hostile input', () => {
+    it('refuses weak passwords everywhere one can be chosen', async () => {
+      const call = await signedUp();
+      for (const password of ['short1', 'password123', '12345678', 'onlyletters', null, { $ne: 1 }]) {
+        expect((await browser()('POST', '/auth/signup', { email: 'n@shop.in', password, businessName: 'S' })).status).toBe(400);
+        expect((await call('POST', '/me/password', { current: 'long-enough-1', next: password })).status).toBe(400);
+      }
+    });
+    it('changes a password that starts or ends with a space', async () => {
+      const call = browser();
+      await call('POST', '/auth/signup', { email: 'n@shop.in', password: ' blue sofa 42 ', businessName: 'S' });
+      expect((await call('POST', '/me/password', { current: ' blue sofa 42 ', next: 'red sofa 43' })).status).toBe(200);
+    });
+    it('cancels emailed links once the password changes, and survives email trouble', async () => {
+      const call = await signedUp();
+      Object.assign(process.env, { RESEND_API_KEY: 'k', EMAIL_FROM: 'a@b.c', APP_URL: 'https://x.in/' });
+      const mail = vi.fn<typeof fetch>(async () => new Response('{}'));
+      vi.stubGlobal('fetch', mail);
+      await browser()('POST', '/auth/forgot', { email: 'a@shop.in' });
+      const { text } = JSON.parse(mail.mock.calls[0][1]!.body as string);
+      expect(text).toContain('https://x.in/reset?token=');
+      await call('POST', '/me/password', { current: 'long-enough-1', next: 'red sofa 43' });
+      const token = /token=([\w-]+)/.exec(text)![1];
+      expect((await browser()('POST', '/auth/reset', { token, password: 'green sofa 44' })).status).toBe(410);
+      vi.stubGlobal('fetch', async () => { throw new Error('no network'); });
+      expect((await browser()('POST', '/auth/forgot', { email: 'a@shop.in' })).status).toBe(502);
+    });
+    it('never answers a bad request with a crash', async () => {
+      const call = await signedUp();
+      await importCsv(call, [`Asha,${phone(1)},fb,${day(1)},new`]);
+      const { id } = (await today(call)).people[0];
+      const junk = [undefined, '', '{', 'null', '[]', '5', '{"a":1}', { csv: '' }, { csv: '  \n', mapping: MAPPING }, { csv: {}, mapping: [] },
+        { csv: 'a,b\n1,2', mapping: { phone: 'constructor' } }, { name: { $gt: '' }, phone: [], via: {}, type: '__proto__', url: 'file:///etc/passwd' }];
+      const paths = ['/auth/signup', '/auth/login', '/auth/reset', '/auth/forgot', '/people', '/import', '/sheet/preview', '/sheet/sync', '/billing/order',
+        '/billing/verify', '/me/password', '/me/delete', `/people/${id}/outcome`, '/people/zzz/contact', `/people/${'0'.repeat(24)}/undo`];
+      const crashes: string[] = [];
+      for (const path of paths) for (const body of junk) {
+        const { status } = await call('POST', path, body, { origin: 'http://localhost' });
+        if (status === 500 && !['/auth/forgot', '/billing/order', '/billing/verify'].includes(path)) crashes.push(`${path} ${JSON.stringify(body)}`);
+      }
+      for (const query of ['q=%5B(%2A', 'q=%00', 'page=-1', 'page=1e99', 'filter=constructor', 'filter=__proto__']) {
+        if ((await call('GET', `/people?${query}`)).status === 500) crashes.push(query);
+      }
+      expect(crashes).toEqual([]);
+      expect((await call('POST', '/auth/logout', {}, { origin: 'null' })).status).toBe(403);
+    });
+    it('counts a double tap once', async () => {
+      const call = await signedUp();
+      const taps = await Promise.all([1, 2, 3].map(() => call('POST', '/people', { name: 'Asha', phone: phone(1) })));
+      expect(taps.map((t) => t.status).sort()).toEqual([200, 409, 409]);
+      expect((await call<Account>('GET', '/me')).data.usedThisMonth).toBe(1);
+      const { id } = (await today(call)).people[0];
+      await Promise.all([1, 2, 3].map(() => call('POST', `/people/${id}/contact`, { via: 'call' })));
+      const lead = await db().collection('leads').findOne({});
+      expect(lead!.state).toBe('waiting');
+    });
+    it('does not bring deleted people or old names back from a Sheet', async () => {
+      const call = await signedUp();
+      const rows = csv([`Asha,${phone(1)},fb,${day(1)},new`, `Biju,${phone(2)},fb,${day(1)},new`]);
+      vi.stubGlobal('fetch', async () => new Response(rows));
+      const url = 'https://docs.google.com/spreadsheets/d/ABC/edit';
+      expect((await call<ImportSummary>('PUT', '/sheet', { url, mapping: MAPPING })).data.added).toBe(2);
+      const people = (await today(call)).people;
+      const [asha, biju] = ['Asha', 'Biju'].map((name) => people.find((p) => p.name === name)!);
+      await call('DELETE', `/people/${asha.id}`);
+      await call('PATCH', `/people/${biju.id}`, { name: 'Biju Menon', phone: biju.phone, city: '', note: '' });
+      expect((await call<ImportSummary>('POST', '/sheet/sync')).data.added).toBe(0);
+      expect((await today(call)).people.map((p) => p.name)).toEqual(['Biju Menon']);
+      // Adding the list by hand means wanting them.
+      expect((await importCsv(call, [`Asha,${phone(1)},fb,${day(1)},new`])).data.added).toBe(1);
+    });
+    it('explains Sheets that are private, missing or slow', async () => {
+      const call = await signedUp();
+      const ask = async (reply: typeof fetch) => {
+        vi.stubGlobal('fetch', reply);
+        return (await call<{ error: string }>('POST', '/sheet/preview', { url: 'https://docs.google.com/spreadsheets/d/ABC' })).data.error;
+      };
+      expect(await ask(async () => new Response('', { status: 307, headers: { location: 'https://accounts.google.com/x' } }))).toContain('Anyone with the link');
+      expect(await ask(async () => new Response('', { status: 404 }))).toContain('not found');
+      expect(await ask(async () => { throw new Error('timeout'); })).toContain('too long');
+      expect(await ask(async () => new Response('', { status: 302, headers: { location: 'http://169.254.169.254/' } }))).toContain('Anyone with the link');
+    });
+    it('exports names that look like formulas as plain text', async () => {
+      const call = await signedUp();
+      await call('POST', '/people', { name: "+1+cmd|'/C calc'!A0", phone: phone(1) });
+      expect((await call<string>('GET', '/people/export')).data).toContain("'+1+cmd");
     });
   });
 

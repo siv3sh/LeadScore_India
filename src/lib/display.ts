@@ -44,10 +44,14 @@ export function relativeDay(iso: string, now = new Date()): string {
  */
 export function whatsappNumber(phone: string | null): string | null {
   if (!phone) return null;
-  const digits = phone.replace(/\D/g, '');
+  let digits = phone.replace(/\D/g, '');
+  if (digits.startsWith('00')) digits = digits.slice(2);
+  // +65 9123 4567 has ten digits too, but its code is already there.
+  if (/^\s*\+(?!91)/.test(phone)) return digits.length >= 8 && digits.length <= 15 ? digits : null;
   if (digits.length === 10) return `91${digits}`;
   if (digits.length === 11 && digits.startsWith('0')) return `91${digits.slice(1)}`;
   if (digits.length === 12 && digits.startsWith('91')) return digits;
+  if (digits.length === 13 && digits.startsWith('910')) return `91${digits.slice(3)}`;
   // Any other length is either an international number we cannot infer a code
   // for, or junk.
   return digits.length >= 11 && digits.length <= 15 ? digits : null;

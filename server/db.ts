@@ -127,6 +127,8 @@ async function collection<T extends object>(name: string): Promise<Collection<T>
 
 export const users = () => collection<UserDoc>('users');
 export const leads = () => collection<LeadDoc>('leads');
+/** People deleted while a Sheet is connected, so the next sync does not bring them back. */
+export const removedLeads = () => collection<{ userId: ObjectId; phoneKey: string }>('removedLeads');
 export const sessions = () => collection<SessionDoc>('sessions');
 export const resetTokens = () => collection<SessionDoc>('resetTokens');
 export const payments = () => collection<PaymentDoc>('payments');
@@ -156,6 +158,7 @@ async function createIndexes() {
       { key: { userId: 1, lastContactedAt: -1 } },
       { key: { userId: 1, status: 1, closedAt: -1 } },
     ]),
+    (await removedLeads()).createIndex({ userId: 1, phoneKey: 1 }, { unique: true }),
     (await sessions()).createIndex({ expiresAt: 1 }, expire),
     (await sessions()).createIndex({ userId: 1 }),
     (await resetTokens()).createIndex({ expiresAt: 1 }, expire),

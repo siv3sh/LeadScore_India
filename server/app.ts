@@ -8,7 +8,7 @@ import { listAccounts, listActions, overridePlan } from './admin.js';
 import * as auth from './auth.js';
 import { activateFromPayment, createOrder, handleWebhook } from './billing.js';
 import { users, type UserDoc } from './db.js';
-import { email, objectId, password, text, UserError } from './input.js';
+import { email, givenPassword, newPassword, objectId, text, UserError } from './input.js';
 import * as people from './leads.js';
 import { usedThisMonth } from './plan.js';
 import { connectSheet, downloadSheet, syncSheet } from './sheets.js';
@@ -57,7 +57,8 @@ async function startSession(c: Context, userId: UserDoc['_id']) {
     maxAge: auth.SESSION_DAYS * 86400,
   });
   const user = await (await users()).findOne({ _id: userId });
-  return c.json(toAccount(user!));
+  if (!user) throw new UserError('That account no longer exists.', 401);
+  return c.json(toAccount(user));
 }
 
 const clientIp = (c: Context) => c.req.header('x-real-ip') ?? 'local';
@@ -78,7 +79,7 @@ app.post('/billing/webhook', async (c) => {
 app.use(async (c, next) => {
   const origin = c.req.header('origin');
   const host = c.req.header('x-forwarded-host') ?? c.req.header('host');
-  if (c.req.method !== 'GET' && origin && new URL(origin).host !== host) {
+  if (c.req.method !== 'GET' && origin && !(URL.canParse(origin) && new URL(origin).host === host)) {
     throw new UserError('That request came from another site.', 403);
   }
   c.header('Cache-Control', 'no-store');
@@ -91,8 +92,10 @@ app.post('/auth/signup', async (c) => {
   const body = await readBody(c);
   const businessName = text(body.businessName, 80);
   if (!businessName) throw new UserError('Enter your business name.');
+  const address = email(body.email);
+  const password = newPassword(body.password, address);
   await auth.limitAttempts(`signup:${clientIp(c)}`, 20, 60);
-  return startSession(c, await auth.signUp(email(body.email), password(body.password), businessName));
+  return startSession(c, await auth.signUp(address, password, businessName));
 });
 
 app.post('/auth/login', async (c) => {
@@ -100,7 +103,7 @@ app.post('/auth/login', async (c) => {
   const address = email(body.email);
   await auth.limitAttempts(`login:${address}`, 10, 15);
   await auth.limitAttempts(`login-ip:${clientIp(c)}`, 50, 15);
-  return startSession(c, await auth.signIn(address, typeof body.password === 'string' ? body.password.slice(0, 200) : ''));
+  return startSession(c, await auth.signIn(address, givenPassword(body.password)));
 });
 
 app.post('/auth/logout', async (c) => {
@@ -119,7 +122,7 @@ app.post('/auth/forgot', async (c) => {
 
 app.post('/auth/reset', async (c) => {
   const body = await readBody(c);
-  return startSession(c, await auth.resetPassword(text(body.token, 100), password(body.password)));
+  return startSession(c, await auth.resetPassword(text(body.token, 100), newPassword(body.password)));
 });
 
 // Null rather than an error: visitors ask this on every page load.
@@ -160,14 +163,14 @@ app.patch('/me', async (c) => {
 app.post('/me/password', async (c) => {
   const body = await readBody(c);
   await auth.limitAttempts(`password:${c.var.user._id.toHexString()}`, 10, 15);
-  await auth.changePassword(c.var.user, text(body.current, 200), password(body.next));
+  await auth.changePassword(c.var.user, givenPassword(body.current), newPassword(body.next, c.var.user.email));
   return startSession(c, c.var.user._id);
 });
 
 app.post('/me/delete', async (c) => {
   const body = await readBody(c);
   await auth.limitAttempts(`password:${c.var.user._id.toHexString()}`, 10, 15);
-  await auth.deleteAccount(c.var.user, typeof body.password === 'string' ? body.password.slice(0, 200) : '');
+  await auth.deleteAccount(c.var.user, givenPassword(body.password));
   deleteCookie(c, COOKIE, { path: '/' });
   return c.json({});
 });
@@ -297,7 +300,7 @@ app.post('/import', async (c) => {
   } catch {
     throw new UserError('That list could not be read. It may be larger than 10 MB.', 413);
   }
-  if (typeof body.csv !== 'string') throw new UserError('No list was received.');
+  if (typeof body?.csv !== 'string') throw new UserError('No list was received.');
   return c.json(await people.importLeads(c.var.user, body.csv, readMapping(body.mapping)));
 });
 
