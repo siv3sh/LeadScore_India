@@ -194,7 +194,8 @@ export function PrivacyPage() {
 
       <Section title="2. What we collect">
         <p>
-          <strong>Your account:</strong> your email address and your brand or workspace name.
+          <strong>Your account:</strong> your email address and your brand or workspace name. If you sign in with
+          Google, it tells us your email address and an account number, and nothing else.
         </p>
         <p>
           <strong>Leads you upload:</strong> whatever your file contains, which typically includes
@@ -228,7 +229,7 @@ export function PrivacyPage() {
       <Section title="4. Who else is involved">
         <p>
           We use MongoDB Atlas to host the database, Vercel to run the app, Razorpay to take payments
-          and Resend to send password emails. They process data on our instructions. We do not share your data with anyone else, and we
+          and Brevo or Resend to send password and morning emails. They process data on our instructions. We do not share your data with anyone else, and we
           do not sell it or use it for advertising.
         </p>
         <p>

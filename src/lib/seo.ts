@@ -20,6 +20,7 @@ const ROUTE_SEO: Record<
   '/add': { title: `Add people — ${COMPANY.tradeName}`, description: DEFAULT_DESCRIPTION, robots: 'noindex' },
   '/results': { title: `Results — ${COMPANY.tradeName}`, description: DEFAULT_DESCRIPTION, robots: 'noindex' },
   '/settings': { title: `Settings — ${COMPANY.tradeName}`, description: DEFAULT_DESCRIPTION, robots: 'noindex' },
+  '/stop-emails': { title: `Stop emails — ${COMPANY.tradeName}`, description: DEFAULT_DESCRIPTION, robots: 'noindex' },
   '/reset': { title: `New password — ${COMPANY.tradeName}`, description: DEFAULT_DESCRIPTION, robots: 'noindex' },
   '/login': {
     title: `Sign in — ${COMPANY.tradeName}`,

@@ -9,9 +9,11 @@ import * as auth from './auth.js';
 import { activateFromPayment, createOrder, handleWebhook } from './billing.js';
 import { users, type UserDoc } from './db.js';
 import { describeForm, setForm, submitForm } from './enquiry.js';
+import { googlePerson, googleReady, googleUrl } from './google.js';
 import { findInviter, getInvite } from './invite.js';
 import { email, givenPassword, newPassword, objectId, text, UserError } from './input.js';
 import * as people from './leads.js';
+import * as mail from './mail.js';
 import * as meta from './meta.js';
 import { usedThisMonth } from './plan.js';
 import * as push from './push.js';
@@ -30,6 +32,8 @@ function toAccount(user: UserDoc): Account {
     email: user.email,
     businessName: user.businessName,
     isAdmin: user.isAdmin,
+    hasPassword: user.passwordHash !== null,
+    morningMail: mail.mailSite() ? user.morningMail !== false : null,
     plan: user.plan,
     planStatus: user.planStatus,
     trialEndsAt: user.trialEndsAt?.toISOString() ?? null,
@@ -54,6 +58,13 @@ async function readBody(c: Context): Promise<Body> {
 }
 
 async function startSession(c: Context, userId: UserDoc['_id']) {
+  await openSession(c, userId);
+  const user = await (await users()).findOne({ _id: userId });
+  if (!user) throw new UserError('That account no longer exists.', 401);
+  return c.json(toAccount(user));
+}
+
+async function openSession(c: Context, userId: UserDoc['_id']) {
   setCookie(c, COOKIE, await auth.createSession(userId), {
     path: '/',
     httpOnly: true,
@@ -61,9 +72,12 @@ async function startSession(c: Context, userId: UserDoc['_id']) {
     secure: process.env.NODE_ENV === 'production',
     maxAge: auth.SESSION_DAYS * 86400,
   });
-  const user = await (await users()).findOne({ _id: userId });
-  if (!user) throw new UserError('That account no longer exists.', 401);
-  return c.json(toAccount(user));
+}
+
+/** The page Google or Facebook sends people back to. Each compares it with the list in its own dashboard. */
+function returnTo(c: Context, path: string): string {
+  const host = c.req.header('x-forwarded-host') ?? c.req.header('host');
+  return `${process.env.NODE_ENV === 'production' ? 'https' : 'http'}://${host}${path}`;
 }
 
 const clientIp = (c: Context) => c.req.header('x-real-ip') ?? 'local';
@@ -121,6 +135,42 @@ app.post('/auth/login', async (c) => {
   return startSession(c, await auth.signIn(address, givenPassword(body.password)));
 });
 
+const GOOGLE_STATE = 'leadscore_google_state';
+const GOOGLE_RETURN = '/api/auth/google/callback';
+
+app.get('/auth/options', (c) => c.json({ google: googleReady() }));
+
+app.get('/auth/google', (c) => {
+  const state = meta.newState();
+  const url = googleUrl(returnTo(c, GOOGLE_RETURN), state);
+  // The invite code waits here while they are at Google.
+  setCookie(c, GOOGLE_STATE, `${state}.${text(c.req.query('invite'), 20)}`, {
+    path: '/api/auth/google', httpOnly: true, sameSite: 'Lax', secure: process.env.NODE_ENV === 'production', maxAge: 600,
+  });
+  return c.redirect(url);
+});
+
+app.get('/auth/google/callback', async (c) => {
+  const [expected, invite = ''] = (getCookie(c, GOOGLE_STATE) ?? '').split('.');
+  deleteCookie(c, GOOGLE_STATE, { path: '/api/auth/google' });
+  const code = c.req.query('code');
+  if (!expected || c.req.query('state') !== expected || !code) return c.redirect('/login?google=failed');
+  try {
+    const person = await googlePerson(code, returnTo(c, GOOGLE_RETURN));
+    if (!person) return c.redirect('/login?google=failed');
+    await openSession(c, await auth.signInWithGoogle(person, (await findInviter(invite))?._id));
+    return c.redirect('/');
+  } catch (err) {
+    console.error('Google sign-in failed:', String(err));
+    return c.redirect('/login?google=failed');
+  }
+});
+
+app.post('/mail/stop', async (c) => {
+  await mail.stopMail(text(c.req.query('code'), 40));
+  return c.json({});
+});
+
 app.post('/auth/logout', async (c) => {
   await auth.endSession(getCookie(c, COOKIE));
   deleteCookie(c, COOKIE, { path: '/' });
@@ -158,7 +208,7 @@ app.get('/invite/:code', async (c) => {
 });
 
 app.get('/cron/remind', async (c) => {
-  await push.remindEveryone();
+  await Promise.all([push.remindEveryone(), mail.mailEveryone()]);
   return c.json({});
 });
 
@@ -190,6 +240,7 @@ app.patch('/me', async (c) => {
     changes.dailyGoal = goal;
   }
   if (body.language === 'en' || body.language === 'hi' || body.language === 'ml') changes.language = body.language;
+  if (typeof body.morningMail === 'boolean') changes.morningMail = body.morningMail;
   if ('customMessage' in body) changes.customMessage = text(body.customMessage, 500) || null;
   if (Object.keys(changes).length > 0) {
     await (await users()).updateOne({ _id: c.var.user._id }, { $set: changes });
@@ -237,6 +288,15 @@ app.post('/push/test', async (c) => {
   if ((await push.notify(c.var.user._id)) === 0) {
     throw new UserError('It could not be sent. Turn notifications off and on again.', 502);
   }
+  return c.json({});
+});
+
+app.post('/mail/test', async (c) => {
+  await auth.limitAttempts(`mail-test:${c.var.user._id.toHexString()}`, 3, 60);
+  if (!mail.mailSite()) throw new UserError('Emails are not set up yet.', 500);
+  const sent = await mail.mailNow(c.var.user);
+  if (sent === null) throw new UserError('There is nobody to contact today, so there is nothing to email. Add people first.');
+  if (!sent) throw new UserError('The email could not be sent. Please try again.', 502);
   return c.json({});
 });
 
@@ -384,11 +444,7 @@ app.delete('/sheet', async (c) => {
 
 const META_STATE = 'leadscore_meta_state';
 
-/** The same address both times, as Facebook compares them. It must also be listed in the Meta app. */
-function metaRedirect(c: Context): string {
-  const host = c.req.header('x-forwarded-host') ?? c.req.header('host');
-  return `${process.env.NODE_ENV === 'production' ? 'https' : 'http'}://${host}/api/meta/callback`;
-}
+const META_RETURN = '/api/meta/callback';
 
 app.get('/meta', async (c) => c.json(await meta.getMeta(c.var.user)));
 app.delete('/meta', async (c) => {
@@ -397,7 +453,7 @@ app.delete('/meta', async (c) => {
 });
 app.get('/meta/connect', (c) => {
   const state = meta.newState();
-  const url = meta.loginUrl(metaRedirect(c), state);
+  const url = meta.loginUrl(returnTo(c, META_RETURN), state);
   setCookie(c, META_STATE, state, {
     path: '/api/meta', httpOnly: true, sameSite: 'Lax', secure: process.env.NODE_ENV === 'production', maxAge: 600,
   });
@@ -412,7 +468,7 @@ app.get('/meta/callback', async (c) => {
   const code = c.req.query('code');
   if (!code) return finish('cancelled');
   try {
-    return finish((await meta.connectPages(c.var.user, code, metaRedirect(c))) > 0 ? 'connected' : 'none');
+    return finish((await meta.connectPages(c.var.user, code, returnTo(c, META_RETURN))) > 0 ? 'connected' : 'none');
   } catch (err) {
     console.error('Meta not connected:', String(err));
     return finish('failed');

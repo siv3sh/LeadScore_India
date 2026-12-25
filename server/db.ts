@@ -6,7 +6,9 @@ import type { PlanSource, PlanType, Priority, SubStatus } from '../src/types/ind
 export interface UserDoc {
   _id: ObjectId;
   email: string;
-  passwordHash: string;
+  /** Null for people who only sign in with Google. */
+  passwordHash: string | null;
+  googleId?: string;
   businessName: string;
   isAdmin: boolean;
   createdAt: Date;
@@ -31,6 +33,11 @@ export interface UserDoc {
   lastEnquiry?: { name: string; at: Date };
   /** The day of the last morning reminder, as 2026-12-24. */
   remindedOn?: string;
+  mailedOn?: string;
+  /** Off only when they said so. */
+  morningMail?: boolean;
+  /** Lets the link in an email stop the emails without signing in. */
+  mailCode?: string;
 }
 
 export interface SheetConnection {
@@ -193,6 +200,8 @@ async function createIndexes() {
     (await users()).createIndex({ email: 1 }, { unique: true }),
     (await users()).createIndex({ formCode: 1 }, { unique: true, partialFilterExpression: { formCode: { $type: 'string' } } }),
     (await users()).createIndex({ inviteCode: 1 }, { unique: true, partialFilterExpression: { inviteCode: { $type: 'string' } } }),
+    (await users()).createIndex({ googleId: 1 }, { unique: true, partialFilterExpression: { googleId: { $type: 'string' } } }),
+    (await users()).createIndex({ mailCode: 1 }, { sparse: true }),
     (await users()).createIndex({ invitedBy: 1 }, { sparse: true }),
     (await pushDevices()).createIndex({ userId: 1 }),
     (await leads()).createIndexes([

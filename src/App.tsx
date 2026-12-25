@@ -14,6 +14,8 @@ const PeoplePage = lazy(() => import('@/pages/PeoplePage'));
 const ImportPage = lazy(() => import('@/pages/ImportPage'));
 const ResultsPage = lazy(() => import('@/pages/ResultsPage'));
 const SettingsPage = lazy(() => import('@/pages/SettingsPage'));
+const StopEmailsPage = lazy(() => import('@/pages/StopEmailsPage'));
+const NameBusinessPage = lazy(() => import('@/pages/NameBusinessPage'));
 const EnquiryPage = lazy(() => import('@/pages/EnquiryPage'));
 const AdminPage = lazy(() => import('@/pages/AdminPage'));
 const legal = (name: 'TermsPage' | 'PrivacyPage' | 'RefundsPage' | 'ContactPage') =>
@@ -58,9 +60,11 @@ function Screens() {
         <Route path="/guides/call-list-from-excel-india" element={<ExcelGuide />} />
         <Route path="/e/:code" element={<EnquiryPage />} />
         <Route path="/reset" element={<ResetPasswordPage />} />
+        <Route path="/stop-emails" element={<StopEmailsPage />} />
+        {account && !account.businessName && <Route path="*" element={<NameBusinessPage />} />}
 
         {account?.isAdmin && <Route path="/admin" element={<AdminPage />} />}
-        {account ? (
+        {account?.businessName ? (
           <Route element={<AppLayout />}>
             <Route path="/" element={<TodayPage />} />
             <Route path="/people" element={<PeoplePage />} />
@@ -68,14 +72,14 @@ function Screens() {
             <Route path="/results" element={<ResultsPage />} />
             <Route path="/settings" element={<SettingsPage />} />
           </Route>
-        ) : (
+        ) : !account && (
           <>
             <Route path="/" element={<LandingPage />} />
             <Route path="/login" element={<AuthPage key="login" mode="login" />} />
             <Route path="/signup" element={<AuthPage key="signup" mode="signup" />} />
           </>
         )}
-        <Route path="*" element={<Navigate to="/" replace />} />
+        {!(account && !account.businessName) && <Route path="*" element={<Navigate to="/" replace />} />}
       </Routes>
     </Suspense>
   );

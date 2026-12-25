@@ -524,6 +524,89 @@ describe.skipIf(!uri)('API', () => {
     // Over twenty password hashes, which are slow on purpose.
   }, 30_000);
 
+  describe('Google sign-in', () => {
+    let claims: Record<string, unknown>;
+    beforeEach(() => {
+      Object.assign(process.env, { GOOGLE_CLIENT_ID: 'gid', GOOGLE_CLIENT_SECRET: 's' });
+      claims = { aud: 'gid', iss: 'https://accounts.google.com', exp: Date.now() / 1000 + 600, email_verified: true, email: 'A@shop.in', sub: '777' };
+      vi.stubGlobal('fetch', async () =>
+        Response.json({ id_token: `x.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.y` }));
+    });
+    async function google(invite = '', state?: string) {
+      const start = await app.request(`/api/auth/google?invite=${invite}`, { headers: { host: 'localhost' } });
+      const given = state ?? new URL(start.headers.get('location')!).searchParams.get('state')!;
+      const res = await app.request(`/api/auth/google/callback?code=x&state=${given}`, {
+        headers: { host: 'localhost', cookie: start.headers.get('set-cookie')!.split(';')[0] },
+      });
+      const session = res.headers.getSetCookie().find((value) => value.startsWith('leadscore_session='))?.split(';')[0] ?? '';
+      const call: Client = async (method, path, body) => {
+        const reply = await app.request(`/api${path}`, { method, headers: { cookie: session, host: 'localhost' }, body: body === undefined ? undefined : JSON.stringify(body) });
+        return { status: reply.status, data: await reply.json() };
+      };
+      return { to: res.headers.get('location'), session, call };
+    }
+
+    it('makes one account, keeps the invite, and lets it be deleted without a password', async () => {
+      const host = await signedUp('host@shop.in');
+      const { code } = (await host<{ code: string }>('POST', '/invite', {})).data;
+      const first = await google(code);
+      expect(first.to).toBe('/');
+      const me = (await first.call<Account>('GET', '/me')).data;
+      expect(me).toMatchObject({ email: 'a@shop.in', businessName: '', hasPassword: false });
+      expect(Math.round((Date.parse(me.trialEndsAt!) - Date.now()) / 864e5)).toBe(30);
+      claims.email = 'renamed@shop.in';
+      const again = await google();
+      expect((await again.call<Account>('GET', '/me')).data.email).toBe('a@shop.in');
+      expect((await browser()('POST', '/auth/login', { email: 'a@shop.in', password: '' })).status).toBe(401);
+      expect((await again.call('POST', '/me/delete', { password: '' })).status).toBe(400);
+      expect((await again.call('POST', '/me/delete', { password: 'a@shop.in' })).status).toBe(200);
+    });
+    it('shuts out whoever opened the account with someone else’s address', async () => {
+      const squatter = await signedUp();
+      const owner = await google();
+      expect((await owner.call<Account>('GET', '/me')).data.businessName).toBe('Shop');
+      expect((await squatter('GET', '/me')).data).toBeNull();
+      expect((await browser()('POST', '/auth/login', { email: 'a@shop.in', password: 'long-enough-1' })).status).toBe(401);
+    });
+    it('refuses unverified addresses, other apps’ sign-ins and forged returns', async () => {
+      for (const wrong of [{ email_verified: false }, { aud: 'other' }, { iss: 'https://evil.example' }, { exp: 1 }]) {
+        const before = claims;
+        claims = { ...claims, ...wrong };
+        expect(await google()).toMatchObject({ to: '/login?google=failed', session: '' });
+        claims = before;
+      }
+      expect(await google('', 'forged')).toMatchObject({ to: '/login?google=failed', session: '' });
+      expect(await db().collection('users').countDocuments()).toBe(0);
+    });
+  });
+
+  it('emails a morning count once, only about real people, until told to stop', async () => {
+    const { mailEveryone } = await import('./mail.js');
+    const at = (hour: number, date = 28) => new Date(2026, 11, date, hour);
+    const [busy, sample] = [await signedUp(), await signedUp('b@shop.in')];
+    await importCsv(busy, [`Asha,${phone(1)},fb,${day(1)},new`]);
+    await sample('POST', '/people/sample', {});
+    Object.assign(process.env, { BREVO_API_KEY: 'k', EMAIL_FROM: 'LeadScore <hi@x.in>', APP_URL: 'https://x.in' });
+    const send = vi.fn<typeof fetch>(async () => new Response('{}', { status: 201 }));
+    vi.stubGlobal('fetch', send);
+    expect(await mailEveryone(at(7))).toBe(0);
+    expect((await Promise.all([mailEveryone(at(9)), mailEveryone(at(9))])).sort()).toEqual([0, 1]);
+    expect(send).toHaveBeenCalledTimes(1);
+    const mail = JSON.parse(send.mock.calls[0][1]!.body as string);
+    expect(mail).toMatchObject({ sender: { name: 'LeadScore', email: 'hi@x.in' }, to: [{ email: 'a@shop.in' }], subject: '1 person to contact today' });
+    expect(mail.textContent).not.toContain('Asha');
+    const code = /code=([\w-]+)/.exec(mail.textContent)![1];
+    expect((await browser()('POST', '/mail/stop?code=')).status).toBe(200);
+    expect(await mailEveryone(at(9, 29))).toBe(1);
+    expect((await browser()('POST', `/mail/stop?code=${code}`)).status).toBe(200);
+    expect(await mailEveryone(at(9, 30))).toBe(0);
+    expect((await busy<Account>('GET', '/me')).data.morningMail).toBe(false);
+    expect((await sample('POST', '/mail/test', {})).status).toBe(400);
+    delete process.env.BREVO_API_KEY;
+    delete process.env.EMAIL_FROM;
+    expect((await busy<Account>('GET', '/me')).data.morningMail).toBeNull();
+  });
+
   describe('Meta ads', () => {
     const secret = 'meta-secret';
     let lead: () => Response;

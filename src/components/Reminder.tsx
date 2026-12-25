@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Bell } from 'lucide-react';
 import { Notice } from '@/components/ui';
 import { api, errorText } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
+import type { Account } from '@/types';
 import { isIPhone, reminderState, turnOffReminder, turnOnReminder, type ReminderState } from '@/lib/reminder';
 
 /** The settings for this device's morning reminder and new-enquiry alerts. */
@@ -67,6 +69,51 @@ export function ReminderSettings() {
         )}
       </div>
     </>
+  );
+}
+
+/** The same morning message by email, for people whose phone cannot show notifications. */
+export function MorningEmail({ account }: { account: Account }) {
+  const { setAccount } = useAuth();
+  const [message, setMessage] = useState<{ tone: 'error' | 'success'; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function run(action: () => Promise<string>) {
+    setBusy(true);
+    try {
+      setMessage({ tone: 'success', text: await action() });
+    } catch (err) {
+      setMessage({ tone: 'error', text: errorText(err) });
+    }
+    setBusy(false);
+  }
+  const turn = (morningMail: boolean) => run(async () => {
+    setAccount(await api<Account>('/me', { method: 'PATCH', body: { morningMail } }));
+    return morningMail ? 'Morning emails are on.' : 'Morning emails are off.';
+  });
+
+  return (
+    <div className="mt-6">
+      <h3 className="font-semibold">By email</h3>
+      <p>{account.morningMail ? `Sent to ${account.email} on mornings when there is someone to contact.` : 'Morning emails are off.'}</p>
+      {message && <div className="mt-3"><Notice tone={message.tone}>{message.text}</Notice></div>}
+      <div className="mt-3 flex flex-wrap gap-3">
+        {account.morningMail && (
+          <button
+            disabled={busy} className="btn-secondary"
+            onClick={() => void run(async () => {
+              await api('/mail/test', { method: 'POST', body: {} });
+              return 'Sent. Check your inbox, and Spam if it is not there.';
+            })}
+          >
+            Email me now
+          </button>
+        )}
+        <button disabled={busy} className="btn-secondary" onClick={() => void turn(!account.morningMail)}>
+          {account.morningMail ? 'Turn off' : 'Turn on'}
+        </button>
+      </div>
+    </div>
   );
 }
 

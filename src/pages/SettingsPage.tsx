@@ -4,7 +4,7 @@ import { Invite } from '@/components/Invite';
 import { MetaAds } from '@/components/MetaAds';
 import Plans from '@/components/Plans';
 import { PasswordInput } from '@/components/PasswordInput';
-import { ReminderSettings } from '@/components/Reminder';
+import { MorningEmail, ReminderSettings } from '@/components/Reminder';
 import { Notice } from '@/components/ui';
 import { api, errorText } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -36,12 +36,14 @@ export default function SettingsPage() {
       {account.isAdmin && <Link to="/admin" className="link inline-block mt-2 md:hidden">Admin</Link>}
       {error && <Notice tone="error">{error}</Notice>}
       <Section id="business" title="Your business"><Business account={account} /></Section>
-      <Section id="reminder" title="Reminders"><ReminderSettings /></Section>
+      <Section id="reminder" title="Reminders"><ReminderSettings />{account.morningMail !== null && <MorningEmail account={account} />}</Section>
       <Section id="plan" title="Plan"><Plans /></Section>
       <Section id="invite" title="Invite another business"><Invite /></Section>
       <Section id="ads" title="Instagram and Facebook ads"><MetaAds /></Section>
       <Section id="sheet" title="Google Sheet"><GoogleSheet account={account} /></Section>
-      <Section id="password" title="Password"><Password /></Section>
+      <Section id="password" title="Password">
+        {account.hasPassword ? <Password /> : <p>You sign in with Google. To use a password as well, sign out and choose “Forgot your password?”.</p>}
+      </Section>
       <Section id="data" title="Your data"><YourData /></Section>
       <Section id="help" title="Help">
         <p>
@@ -202,7 +204,7 @@ function Password() {
 }
 
 function YourData() {
-  const { setAccount } = useAuth();
+  const { account, setAccount } = useAuth();
   const navigate = useNavigate();
   const [deleting, setDeleting] = useState(false);
   const [password, setPassword] = useState('');
@@ -229,8 +231,8 @@ function YourData() {
         <form onSubmit={remove} className="mt-4 space-y-3">
           <p>This deletes your account and everyone on your list. It cannot be undone.</p>
           {error && <Notice tone="error">{error}</Notice>}
-          <label htmlFor="delete-password" className="field-label">Enter your password to confirm</label>
-          <input id="delete-password" type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className="input-field" />
+          <label htmlFor="delete-password" className="field-label">{account?.hasPassword === false ? 'Type your email address to confirm' : 'Enter your password to confirm'}</label>
+          <input id="delete-password" type={account?.hasPassword === false ? 'email' : 'password'} required autoComplete={account?.hasPassword === false ? 'off' : 'current-password'} value={password} onChange={(e) => setPassword(e.target.value)} className="input-field" />
           <div className="flex gap-3">
             <button className="btn-primary !bg-red-700">Delete account</button>
             <button type="button" onClick={() => setDeleting(false)} className="btn-secondary">Keep it</button>

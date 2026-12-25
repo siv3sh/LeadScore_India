@@ -3,7 +3,9 @@ import { promisify } from 'node:util';
 import { MongoServerError, ObjectId } from 'mongodb';
 import { INVITED_TRIAL_DAYS, TRIAL_DAYS } from '../src/lib/trial.js';
 import { attempts, ensureIndexes, leads, pushDevices, removedLeads, resetTokens, sessions, users, type UserDoc } from './db.js';
+import type { GooglePerson } from './google.js';
 import { UserError } from './input.js';
+import { mailSite, sendMail } from './mail.js';
 
 const DAY_MS = 86400000;
 export const SESSION_DAYS = 30;
@@ -66,13 +68,15 @@ export async function limitAttempts(key: string, max: number, minutes: number): 
   }
 }
 
-export async function signUp(email: string, password: string, businessName: string, invitedBy?: ObjectId): Promise<ObjectId> {
+/** With Google there is no password. */
+export async function signUp(email: string, login: string | GooglePerson, businessName: string, invitedBy?: ObjectId): Promise<ObjectId> {
   await ensureIndexes();
   const now = new Date();
   const user: UserDoc = {
     _id: new ObjectId(),
     email,
-    passwordHash: await hashPassword(password),
+    passwordHash: typeof login === 'string' ? await hashPassword(login) : null,
+    ...(typeof login !== 'string' && { googleId: login.id }),
     businessName,
     isAdmin: false,
     createdAt: now,
@@ -108,8 +112,23 @@ export async function signIn(email: string, password: string): Promise<ObjectId>
   return user._id;
 }
 
+/** Signs in with Google, making an account the first time. */
+export async function signInWithGoogle(person: GooglePerson, invitedBy?: ObjectId): Promise<ObjectId> {
+  const collection = await users();
+  const known = await collection.findOne({ googleId: person.id });
+  if (known) return known._id;
+  const sameEmail = await collection.findOne({ email: person.email });
+  if (!sameEmail) return signUp(person.email, person, '', invitedBy);
+  // We never checked that whoever chose this account's password owns the address,
+  // and Google just did. So that password and its open sessions stop working.
+  await collection.updateOne({ _id: sameEmail._id }, { $set: { googleId: person.id, passwordHash: null } });
+  await (await sessions()).deleteMany({ userId: sameEmail._id });
+  await (await resetTokens()).deleteMany({ userId: sameEmail._id });
+  return sameEmail._id;
+}
+
 export async function changePassword(user: UserDoc, current: string, next: string): Promise<void> {
-  if (!(await verifyPassword(current, user.passwordHash))) {
+  if (!user.passwordHash || !(await verifyPassword(current, user.passwordHash))) {
     throw new UserError('Your current password is not right.');
   }
   await setPassword(user._id, next);
@@ -123,12 +142,8 @@ async function setPassword(userId: ObjectId, password: string): Promise<void> {
 }
 
 export async function requestReset(email: string): Promise<void> {
-  const apiKey = process.env.RESEND_API_KEY;
-  const from = process.env.EMAIL_FROM;
-  const appUrl = process.env.APP_URL?.replace(/\/+$/, '');
-  if (!apiKey || !from || !appUrl) {
-    throw new UserError('Password emails are not set up yet. Please contact support to reset it.', 500);
-  }
+  const site = mailSite();
+  if (!site) throw new UserError('Password emails are not set up yet. Please contact support to reset it.', 500);
   const user = await (await users()).findOne({ email });
   if (!user) return;
 
@@ -138,22 +153,12 @@ export async function requestReset(email: string): Promise<void> {
     userId: user._id,
     expiresAt: new Date(Date.now() + RESET_MINUTES * 60000),
   });
-  const link = `${appUrl}/reset?token=${token}`;
-  const response = await fetch('https://api.resend.com/emails', {
-    signal: AbortSignal.timeout(15_000),
-    method: 'POST',
-    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      from,
-      to: email,
-      subject: 'Reset your LeadScore password',
-      text: `Open this link to set a new password. It works for ${RESET_MINUTES} minutes.\n\n${link}\n\nIf you did not ask for this, ignore this email.`,
-    }),
-  }).catch((err: unknown) => new Response(String(err), { status: 502 }));
-  if (!response.ok) {
-    console.error('Reset email failed', response.status, await response.text());
-    throw new UserError('The email could not be sent. Please try again.', 502);
-  }
+  const sent = await sendMail({
+    to: email,
+    subject: 'Reset your LeadScore password',
+    text: `Open this link to set a new password. It works for ${RESET_MINUTES} minutes.\n\n${site}/reset?token=${token}\n\nIf you did not ask for this, ignore this email.`,
+  });
+  if (!sent) throw new UserError('The email could not be sent. Please try again.', 502);
 }
 
 export async function resetPassword(token: string, password: string): Promise<ObjectId> {
@@ -166,8 +171,10 @@ export async function resetPassword(token: string, password: string): Promise<Ob
   return entry.userId;
 }
 
-export async function deleteAccount(user: UserDoc, password: string): Promise<void> {
-  if (!(await verifyPassword(password, user.passwordHash))) {
+export async function deleteAccount(user: UserDoc, given: string): Promise<void> {
+  if (user.passwordHash === null) {
+    if (given.trim().toLowerCase() !== user.email) throw new UserError('Type your email address to confirm.');
+  } else if (!(await verifyPassword(given, user.passwordHash))) {
     throw new UserError('That password is not right.');
   }
   await (await leads()).deleteMany({ userId: user._id });

@@ -9,6 +9,10 @@ export interface Account {
   email: string;
   businessName: string;
   isAdmin: boolean;
+  /** False for people who only sign in with Google. */
+  hasPassword: boolean;
+  /** Whether they want the morning email. Null while no email service is set up. */
+  morningMail: boolean | null;
   plan: PlanType;
   planStatus: SubStatus;
   trialEndsAt: string | null;
