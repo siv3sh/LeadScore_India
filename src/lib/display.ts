@@ -71,3 +71,14 @@ export function whatsappHref(phone: string | null, message?: string): string | n
   if (!message?.trim()) return `https://wa.me/${digits}`;
   return `https://wa.me/${digits}?text=${encodeURIComponent(message.trim())}`;
 }
+
+/** Opens WhatsApp to choose who to send it to. */
+export function whatsappShareHref(message: string): string {
+  return `https://wa.me/?text=${encodeURIComponent(message)}`;
+}
+
+/** Whole days from today to a date picked as 2026-12-31. */
+export function daysUntil(date: string, now = new Date()): number {
+  const [year, month, day] = date.split('-').map(Number);
+  return Math.round((Date.UTC(year, month - 1, day) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
+}

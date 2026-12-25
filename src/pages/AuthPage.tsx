@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import BrandLogo from '@/components/BrandLogo';
 import { PasswordInput } from '@/components/PasswordInput';
 import { Notice } from '@/components/ui';
@@ -7,7 +7,7 @@ import { api, errorText } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { LEGAL_LINKS } from '@/lib/company';
 import { passwordProblem } from '@/lib/password';
-import { TRIAL_DAYS } from '@/lib/trial';
+import { INVITED_TRIAL_DAYS, TRIAL_DAYS } from '@/lib/trial';
 import { PLANS, type Account } from '@/types';
 
 export default function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
@@ -18,6 +18,17 @@ export default function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const invite = useSearchParams()[0].get('invite') ?? '';
+  const [inviter, setInviter] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (mode !== 'signup' || !invite) return;
+    // An old or mistyped link still allows an ordinary trial.
+    api<{ businessName: string } | null>(`/invite/${encodeURIComponent(invite)}`)
+      .then((found) => setInviter(found?.businessName ?? null))
+      .catch(() => undefined);
+  }, [mode, invite]);
+
   const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [key]: e.target.value });
 
   async function submit(e: React.FormEvent) {
@@ -33,7 +44,7 @@ export default function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
         setBusy(false);
         return;
       }
-      const account = await api<Account>(`/auth/${mode}`, { method: 'POST', body: form });
+      const account = await api<Account>(`/auth/${mode}`, { method: 'POST', body: { ...form, invite } });
       navigate('/', { replace: true });
       setAccount(account);
     } catch (err) {
@@ -53,7 +64,8 @@ export default function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
           <h1 className="text-2xl font-semibold">{title}</h1>
           {mode === 'signup' && (
             <p className="mt-1 text-slate-700">
-              {TRIAL_DAYS} days and {PLANS[0].lead_limit} people. No card needed.
+              {inviter && `${inviter} invited you. `}
+              {inviter ? INVITED_TRIAL_DAYS : TRIAL_DAYS} days and {PLANS[0].lead_limit} people. No card needed.
             </p>
           )}
         </div>

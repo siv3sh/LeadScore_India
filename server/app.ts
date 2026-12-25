@@ -9,6 +9,7 @@ import * as auth from './auth.js';
 import { activateFromPayment, createOrder, handleWebhook } from './billing.js';
 import { users, type UserDoc } from './db.js';
 import { describeForm, setForm, submitForm } from './enquiry.js';
+import { findInviter, getInvite } from './invite.js';
 import { email, givenPassword, newPassword, objectId, text, UserError } from './input.js';
 import * as people from './leads.js';
 import { usedThisMonth } from './plan.js';
@@ -98,7 +99,8 @@ app.post('/auth/signup', async (c) => {
   const address = email(body.email);
   const password = newPassword(body.password, address);
   await auth.limitAttempts(`signup:${clientIp(c)}`, 20, 60);
-  return startSession(c, await auth.signUp(address, password, businessName));
+  const inviter = await findInviter(text(body.invite, 20));
+  return startSession(c, await auth.signUp(address, password, businessName, inviter?._id));
 });
 
 app.post('/auth/login', async (c) => {
@@ -138,6 +140,11 @@ app.post('/form/:code', async (c) => {
     name: text(body.name, 120), phone: text(body.phone, 30), note: text(body.note, 500), source: text(body.source, 20),
   });
   return c.json({});
+});
+
+app.get('/invite/:code', async (c) => {
+  const inviter = await findInviter(c.req.param('code'));
+  return c.json(inviter && { businessName: inviter.businessName });
 });
 
 app.get('/cron/remind', async (c) => {
@@ -201,6 +208,8 @@ app.get('/today', async (c) => {
 });
 
 app.put('/form', async (c) => c.json({ formCode: await setForm(c.var.user, (await readBody(c)).on === true) }));
+
+app.post('/invite', async (c) => c.json(await getInvite(c.var.user)));
 
 app.get('/push/key', async (c) => c.json({ key: await push.publicKey() }));
 app.get('/push/message', async (c) => c.json(await push.currentMessage(c.var.user)));
@@ -302,7 +311,7 @@ function readOutcome(body: Body): Outcome {
     case 'later': {
       const days = Number(body.days);
       if (!Number.isInteger(days) || days < 1 || days > 365) throw new UserError('Choose when to follow up.');
-      return { type: 'later', days };
+      return { type: 'later', days, note: text(body.note, 300) };
     }
     case 'not_interested':
     case 'no_answer':

@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Invite } from '@/components/Invite';
 import Plans from '@/components/Plans';
 import { PasswordInput } from '@/components/PasswordInput';
 import { ReminderSettings } from '@/components/Reminder';
@@ -31,10 +32,12 @@ export default function SettingsPage() {
         </button>
       </div>
       <p className="mt-1 text-slate-700">{account.email}</p>
+      {account.isAdmin && <Link to="/admin" className="link inline-block mt-2 md:hidden">Admin</Link>}
       {error && <Notice tone="error">{error}</Notice>}
       <Section id="business" title="Your business"><Business account={account} /></Section>
       <Section id="reminder" title="Reminders"><ReminderSettings /></Section>
       <Section id="plan" title="Plan"><Plans /></Section>
+      <Section id="invite" title="Invite another business"><Invite /></Section>
       <Section id="sheet" title="Google Sheet"><GoogleSheet account={account} /></Section>
       <Section id="password" title="Password"><Password /></Section>
       <Section id="data" title="Your data"><YourData /></Section>

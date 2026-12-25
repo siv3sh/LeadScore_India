@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatINR, formatSource, relativeDay, telLink, whatsappNumber } from './display';
+import { daysUntil, formatINR, formatSource, relativeDay, telLink, whatsappNumber } from './display';
 
 describe('formatSource', () => {
   it('labels every source the model one-hot encodes', () => {
@@ -103,5 +103,12 @@ describe('relativeDay', () => {
   });
   it('shows a date once it is far away', () => {
     expect(relativeDay(new Date(2026, 5, 1).toISOString(), now)).toBe('1 Jun 2026');
+  });
+});
+
+describe('daysUntil', () => {
+  it('counts calendar days, whatever the time of day', () => {
+    expect(daysUntil('2026-12-26', new Date(2026, 11, 25, 23, 59))).toBe(1);
+    expect(daysUntil('2027-01-01', new Date(2026, 11, 25, 0, 1))).toBe(7);
   });
 });

@@ -51,7 +51,7 @@ export type Outcome =
   | { type: 'bought'; amount: number | null }
   | { type: 'not_interested' }
   | { type: 'no_answer' }
-  | { type: 'later'; days: number }
+  | { type: 'later'; days: number; note?: string }
   | { type: 'reopen' };
 
 export type LeadFilter = 'all' | 'ready' | 'waiting' | 'bought' | 'closed';

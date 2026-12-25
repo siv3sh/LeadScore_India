@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { MessageCircle, Phone } from 'lucide-react';
-import { formatINR, formatSource, relativeDay, telLink, whatsappHref } from '@/lib/display';
+import { daysUntil, formatINR, formatSource, relativeDay, telLink, whatsappHref } from '@/lib/display';
 import { suggestedTemplate, WA_TEMPLATES, whatsappTemplateMessage, type WaTemplateId } from '@/lib/outreach';
 import type { Account, LeadView, Outcome } from '@/types';
 
@@ -112,6 +112,8 @@ interface OutcomeCardProps {
 export function OutcomeCard({ lead, via, onOutcome, onWaiting }: OutcomeCardProps) {
   const [step, setStep] = useState<'ask' | 'bought' | 'later'>('ask');
   const [amount, setAmount] = useState('');
+  const [note, setNote] = useState('');
+  const [date, setDate] = useState('');
   const name = displayName(lead);
 
   if (step === 'bought') {
@@ -145,9 +147,22 @@ export function OutcomeCard({ lead, via, onOutcome, onWaiting }: OutcomeCardProp
   }
 
   if (step === 'later') {
+    const later = (days: number) => onOutcome({ type: 'later', days, note: note.trim() });
+    const dateInput = (days: number) => {
+      const d = new Date();
+      d.setDate(d.getDate() + days);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    };
     return (
       <section className="card p-5 sm:p-6">
         <h2 className="text-2xl font-semibold">When should {name} come back?</h2>
+        <label htmlFor="later-note" className="field-label mt-4">
+          Anything to remember? (optional)
+        </label>
+        <input
+          id="later-note" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)}
+          placeholder="Wants a price for the blue sofa" className="input-field"
+        />
         <div className="mt-4 grid grid-cols-2 gap-3">
           {[
             { days: 1, label: 'Tomorrow' },
@@ -155,11 +170,27 @@ export function OutcomeCard({ lead, via, onOutcome, onWaiting }: OutcomeCardProp
             { days: 7, label: 'Next week' },
             { days: 30, label: 'Next month' },
           ].map(({ days, label }) => (
-            <button key={days} onClick={() => onOutcome({ type: 'later', days })} className="btn-secondary min-h-14">
+            <button key={days} onClick={() => later(days)} className="btn-secondary min-h-14">
               {label}
             </button>
           ))}
         </div>
+        <form
+          className="mt-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            later(daysUntil(date));
+          }}
+        >
+          <label htmlFor="later-date" className="field-label">Or pick a date</label>
+          <div className="flex gap-3">
+            <input
+              id="later-date" type="date" required min={dateInput(1)} max={dateInput(365)}
+              value={date} onChange={(e) => setDate(e.target.value)} className="input-field"
+            />
+            <button className="btn-primary">Save</button>
+          </div>
+        </form>
         <button onClick={() => setStep('ask')} className="mt-3 min-h-11 underline underline-offset-4">
           Back
         </button>

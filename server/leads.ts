@@ -479,7 +479,7 @@ async function findLead(user: UserDoc, id: ObjectId): Promise<LeadDoc> {
   return lead;
 }
 
-async function saveProgress(lead: LeadDoc, changes: Partial<LeadProgress>): Promise<LeadView> {
+async function saveProgress(lead: LeadDoc, changes: Partial<LeadProgress & Pick<LeadDoc, 'note'>>): Promise<LeadView> {
   const update = { ...changes, undo: progressOf(lead) };
   const collection = await leads();
   // Matching the last state means a double tap counts as one try, not two.
@@ -527,6 +527,10 @@ export async function recordOutcome(user: UserDoc, id: ObjectId, outcome: Outcom
     }
     case 'later':
       return saveProgress(lead, {
+        // Already there when the same answer is given again after Undo.
+        ...(outcome.note && !lead.note.startsWith(outcome.note) && {
+          note: [outcome.note, lead.note].filter(Boolean).join('\n').slice(0, 1000),
+        }),
         status: 'contacted', state: 'waiting', followUpAt: morningIn(outcome.days), closedAt: null, saleAmount: null,
       });
     case 'reopen':

@@ -478,6 +478,52 @@ describe.skipIf(!uri)('API', () => {
     });
   });
 
+  it('gives a longer trial through an invite link, and counts who joined', async () => {
+    const call = await signedUp();
+    const codes = await Promise.all([1, 2, 3].map(() => call<{ code: string }>('POST', '/invite', {})));
+    const { code } = codes[0].data;
+    expect(new Set(codes.map((r) => r.data.code)).size).toBe(1);
+    expect((await browser()('GET', `/invite/${code}`)).data).toEqual({ businessName: 'Shop' });
+    expect((await browser()('GET', '/invite/nothing1')).data).toBeNull();
+    const join = async (email: string, invite: unknown) => {
+      const { data } = await browser()<Account>('POST', '/auth/signup', { email, password: 'long-enough-1', businessName: 'S', invite });
+      return Math.round((Date.parse(data.trialEndsAt!) - Date.now()) / 864e5);
+    };
+    expect(await join('b@shop.in', code)).toBe(30);
+    expect(await join('c@shop.in', { $ne: null })).toBe(14);
+    expect((await call<{ joined: number }>('POST', '/invite', {})).data.joined).toBe(1);
+  });
+
+  it('keeps a call note with the follow-up, once', async () => {
+    const call = await signedUp();
+    await call('POST', '/people', { name: 'Asha', phone: phone(1), note: 'Blue sofa' });
+    const { id } = (await today(call)).people[0];
+    const later = () => call<LeadView>('POST', `/people/${id}/outcome`, { type: 'later', days: 45, note: 'Wants a discount' });
+    expect((await later()).data.note).toBe('Wants a discount\nBlue sofa');
+    await call('POST', `/people/${id}/undo`, {});
+    expect((await later()).data).toMatchObject({ note: 'Wants a discount\nBlue sofa', state: 'waiting' });
+  });
+
+  it('makes a working test account for every role, and can reset them', async () => {
+    const { seedTestAccounts } = await import('./seed.js');
+    await seedTestAccounts('blue sofa 42');
+    const emails = await seedTestAccounts('blue sofa 43');
+    expect(await db().collection('users').countDocuments()).toBe(emails.length);
+    const signIn = async (email: string) => {
+      const call = browser();
+      expect((await call('POST', '/auth/login', { email, password: 'blue sofa 43' })).status).toBe(200);
+      return call;
+    };
+    expect((await (await signIn('admin@example.com'))('GET', '/admin/accounts')).status).toBe(200);
+    const add = async (email: string) => (await (await signIn(email))('POST', '/people', { name: 'Asha', phone: phone(1) })).status;
+    for (const email of ['new', 'trial', 'starter', 'growth', 'pro']) expect(await add(`${email}@example.com`)).toBe(200);
+    for (const email of ['trial-ended', 'plan-ended']) expect(await add(`${email}@example.com`)).toBe(402);
+    process.env.MONGODB_DB = 'leadscore';
+    await expect(seedTestAccounts('blue sofa 42')).rejects.toThrow('develop');
+    process.env.MONGODB_DB = DB;
+    // Over twenty password hashes, which are slow on purpose.
+  }, 30_000);
+
   describe('payments', () => {
     const secret = 'hook';
     let payment: Record<string, unknown>;

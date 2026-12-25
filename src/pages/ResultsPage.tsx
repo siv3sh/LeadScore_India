@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Notice, Spinner } from '@/components/ui';
 import { api, errorText } from '@/lib/api';
-import { formatINR, formatSource } from '@/lib/display';
+import { formatINR, formatSource, whatsappShareHref } from '@/lib/display';
 import type { ResultsView } from '@/types';
 
 /** Fewer finished enquiries than this says little about a source. */
@@ -22,6 +22,9 @@ export default function ResultsPage() {
   const { contacted, sales, saleValue } = results;
   const sources = results.sources.map((s) => ({ ...s, rate: s.bought / s.total })).sort((a, b) => b.rate - a.rate);
   const bestRate = Math.max(...sources.map((s) => s.rate), 0.01);
+  const report =
+    `Our month so far: ${contacted.toLocaleString('en-IN')} ${contacted === 1 ? 'person' : 'people'} contacted, ` +
+    `${sales.toLocaleString('en-IN')} bought${saleValue > 0 ? `, worth ${formatINR(saleValue)}` : ''}.\n\nTracked with LeadScore: ${window.location.origin}`;
   return (
     <>
       <h1 className="text-2xl font-semibold">Results</h1>
@@ -32,6 +35,11 @@ export default function ResultsPage() {
             (sales === 0 ? 'No sales marked so far.' : `${sales.toLocaleString('en-IN')} bought${saleValue > 0 ? `, worth ${formatINR(saleValue)}` : ''}.`)}
       </p>
       {contacted === 0 && <Link to="/" className="btn-primary mt-5">Open today’s list</Link>}
+      {contacted > 0 && (
+        <a href={whatsappShareHref(report)} target="_blank" rel="noopener noreferrer" className="btn-secondary mt-5">
+          Share on WhatsApp
+        </a>
+      )}
 
       <section className="mt-10">
         <h2 className="text-xl font-semibold">Where your buyers come from</h2>

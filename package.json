@@ -12,6 +12,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "dev:api": "tsx watch --env-file=.env server/dev.ts",
+    "seed-dev": "tsx --env-file=.env server/seed-dev.ts",
     "make-admin": "tsx --env-file=.env server/make-admin.ts"
   },
   "dependencies": {

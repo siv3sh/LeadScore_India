@@ -42,6 +42,10 @@ TEST_MONGODB_URI=mongodb://localhost:27017 npm test
 
 API tests are skipped without `TEST_MONGODB_URI`. They empty a database called `leadscore_test`, so never point them at a server that holds real data under that name.
 
+## Test accounts
+
+`SEED_PASSWORD=<your choice> npm run seed-dev` makes one account per role in the develop database (`admin@example.com`, `trial@example.com` and so on, listed in `server/seed.ts`), or resets them. It refuses to run against production. This repository is public, so keep the password out of it.
+
 ## Going live
 
 1. **MongoDB Atlas**: create a cluster in Mumbai (`ap-south-1`), a database user with a strong password, and under Network Access allow `0.0.0.0/0` (Vercel has no fixed addresses). Turn on backups once customers depend on it.

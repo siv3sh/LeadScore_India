@@ -26,6 +26,8 @@ export interface UserDoc {
   rankedAt: Date | null;
   // Absent until first used.
   formCode?: string | null;
+  inviteCode?: string;
+  invitedBy?: ObjectId;
   lastEnquiry?: { name: string; at: Date };
   /** The day of the last morning reminder, as 2026-12-24. */
   remindedOn?: string;
@@ -176,6 +178,8 @@ async function createIndexes() {
   await Promise.all([
     (await users()).createIndex({ email: 1 }, { unique: true }),
     (await users()).createIndex({ formCode: 1 }, { unique: true, partialFilterExpression: { formCode: { $type: 'string' } } }),
+    (await users()).createIndex({ inviteCode: 1 }, { unique: true, partialFilterExpression: { inviteCode: { $type: 'string' } } }),
+    (await users()).createIndex({ invitedBy: 1 }, { sparse: true }),
     (await pushDevices()).createIndex({ userId: 1 }),
     (await leads()).createIndexes([
       { key: { userId: 1, phoneKey: 1 }, unique: true },

@@ -1,7 +1,7 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { MongoServerError, ObjectId } from 'mongodb';
-import { TRIAL_DAYS } from '../src/lib/trial.js';
+import { INVITED_TRIAL_DAYS, TRIAL_DAYS } from '../src/lib/trial.js';
 import { attempts, ensureIndexes, leads, pushDevices, removedLeads, resetTokens, sessions, users, type UserDoc } from './db.js';
 import { UserError } from './input.js';
 
@@ -66,7 +66,7 @@ export async function limitAttempts(key: string, max: number, minutes: number): 
   }
 }
 
-export async function signUp(email: string, password: string, businessName: string): Promise<ObjectId> {
+export async function signUp(email: string, password: string, businessName: string, invitedBy?: ObjectId): Promise<ObjectId> {
   await ensureIndexes();
   const now = new Date();
   const user: UserDoc = {
@@ -79,7 +79,7 @@ export async function signUp(email: string, password: string, businessName: stri
     plan: 'free',
     planStatus: 'active',
     planSource: null,
-    trialEndsAt: new Date(now.getTime() + TRIAL_DAYS * DAY_MS),
+    trialEndsAt: new Date(now.getTime() + (invitedBy ? INVITED_TRIAL_DAYS : TRIAL_DAYS) * DAY_MS),
     periodEndsAt: null,
     appliedPayments: [],
     usage: { month: '', count: 0 },
@@ -88,6 +88,7 @@ export async function signUp(email: string, password: string, businessName: stri
     customMessage: null,
     sheet: null,
     rankedAt: null,
+    ...(invitedBy && { invitedBy }),
   };
   try {
     await (await users()).insertOne(user);
