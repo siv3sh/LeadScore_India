@@ -63,7 +63,9 @@ A Meta app has one webhook address for Pages, so develop and production need an 
 1. **MongoDB Atlas**: create a cluster in Mumbai (`ap-south-1`), a database user with a strong password, and under Network Access allow `0.0.0.0/0` (Vercel has no fixed addresses). Turn on backups once customers depend on it.
 2. **Vercel environment variables**: everything in `.env.example`. Use `MONGODB_DB=leadscore` for Production and `leadscore_dev` for Preview. The API refuses to run if the two are mixed up. Safer still, give each its own database user, so the Preview `MONGODB_URI` cannot open production data. `APP_URL` is the public address without a trailing slash.
 3. **Brevo**: verify the sending domain, then set `BREVO_API_KEY` and `EMAIL_FROM`. Turn off Brevo's blocking of unknown IP addresses for the API, since Vercel has no fixed ones. The morning email goes out with the daily cron job, which Vercel runs for Production only.
-   **Google sign-in**: make an OAuth client of type Web application, add `https://<domain>/api/auth/google/callback` as a redirect address, and set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
+   **Google sign-in**: make an OAuth client of type Web application, add `https://<domain>/api/auth/google/callback` as a redirect address, and set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. While the Google app is in Testing, only its listed test users can sign in.
+
+   Vercel applies changed variables only to new deployments, so redeploy after setting any of these.
 4. **Razorpay**: set the live keys, then add a webhook for `payment.captured` to `https://<domain>/api/billing/webhook` and put its secret in `RAZORPAY_WEBHOOK_SECRET`.
 5. Merge to `main`. The function runs in Mumbai (`bom1` in `vercel.json`), next to the database.
 6. Sign up with your own email, then make that account an admin: `npm run make-admin -- you@example.com` with `MONGODB_URI` and `MONGODB_DB` in `.env` pointing at production.
