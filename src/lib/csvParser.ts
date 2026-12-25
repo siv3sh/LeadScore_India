@@ -105,6 +105,8 @@ const STAGES = new Set([
 
 /** The words the upload screen tells people to use, mapped to stored values. */
 const STATUS_ALIASES: Record<string, string> = {
+  // Meta's word for a lead nobody has worked on.
+  created: 'new',
   converted: 'won',
   bought: 'won',
   purchased: 'won',
@@ -330,9 +332,12 @@ export interface ColumnMapping {
   note?: string;
 }
 
+/** Columns Meta and Google Ads add about the advert, whose names are not the customer's. */
+const ADVERT_COLUMN = /^(ad|adset|ad_set|ad_group|campaign|form|page|asset_group)_(id|name)$/;
+
 /** `rows` let the phone column be found by its contents when no header names it. */
 export function guessColumnMapping(headers: string[], rows: string[][] = []): ColumnMapping {
-  const keys = headers.map((h) => h.toLowerCase().trim().replace(/[^a-z0-9]+/g, '_'));
+  const keys = headers.map((h) => h.toLowerCase().trim().replace(/[^a-z0-9]+/g, '_').replace(ADVERT_COLUMN, ''));
 
   // Strictest match first, and candidates in priority order within each pass, so
   // "order_value" beats "discount_amount" wherever the columns happen to sit.
@@ -361,16 +366,16 @@ export function guessColumnMapping(headers: string[], rows: string[][] = []): Co
 
   return {
     lead_id: findCol(['lead_id', 'leadid', 'id']),
-    name: findCol(['name', 'customer', 'client']) ?? headers.find((h) => h !== phone) ?? headers[0],
+    name: findCol(['full_name', 'name', 'customer', 'client']) ?? headers.find((h) => h !== phone) ?? headers[0],
     phone,
     city: findCol(['city', 'location', 'town', 'district']),
-    source: findCol(['source', 'channel', 'origin']) ?? 'source',
-    created_at: findCol(['created_at', 'created', 'lead_date', 'enquiry_date', 'inquiry_date', 'date', 'timestamp']) ?? 'created_at',
+    source: findCol(['source', 'channel', 'origin', 'platform']) ?? 'source',
+    created_at: findCol(['created_at', 'created', 'lead_date', 'enquiry_date', 'inquiry_date', 'date', 'timestamp', 'submit_time']) ?? 'created_at',
     last_contacted_at: findCol(['last_contact', 'last_touch', 'contacted_at', 'contacted_on', 'contact_date']) ?? undefined,
     order_value: findCol(['order_value', 'value', 'amount', 'revenue', 'aov']) ?? 'order_value',
     num_orders: findCol(['num_orders', 'orders', 'order_count', 'purchases']) ?? 'num_orders',
     status: findCol(['status', 'stage', 'outcome', 'result', 'remark', 'response', 'feedback']) ?? 'status',
-    note: findCol(['note', 'notes', 'remark', 'remarks', 'comment', 'requirement', 'message', 'interested_in', 'product', 'description']),
+    note: findCol(['note', 'notes', 'remark', 'remarks', 'comment', 'requirement', 'message', 'interested_in', 'looking_for', 'product', 'description']),
   };
 }
 

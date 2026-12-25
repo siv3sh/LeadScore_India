@@ -556,3 +556,24 @@ describe('lists without column names', () => {
     expect(guessColumnMapping(headers, rows)).toMatchObject({ name: 'party', phone: 'cell' });
   });
 });
+
+describe('lists downloaded from ads', () => {
+  const read = (csv: string) => {
+    const { headers, rows } = parseCSV(csv);
+    return mapRowsToLeadsWithHeaders(headers, rows, guessColumnMapping(headers, rows))[0];
+  };
+
+  it('reads a Meta lead form, not the advert, as the customer', () => {
+    const header = 'id\tcreated_time\tad_id\tad_name\tadset_name\tcampaign_name\tform_name\tplatform\twhat_are_you_looking_for?\tfull_name\tphone_number\tlead_status';
+    const row = 'l:123\t2026-12-20T10:15:30+05:30\tag:1202100000\tSofa ad\tKochi\tDiwali\tSofa form\tig\t3 seater\tAsha Nair\tp:+919847000001\tCREATED';
+    expect(read(`${header}\n${row}`)).toMatchObject({
+      name: 'Asha Nair', phone: '+919847000001', source: 'ig', status: 'new', note: '3 seater', created_at: '2026-12-20T04:45:30.000Z',
+    });
+  });
+
+  it('reads a Google Ads lead form', () => {
+    const lead = read('Lead Submit Time,Campaign ID,Campaign Name,Ad Group ID,Full Name,User Phone\n2026-12-20 10:15:30,123456789012,Diwali,998,Asha Nair,+919847000001');
+    expect(lead).toMatchObject({ name: 'Asha Nair', phone: '+919847000001' });
+    expect(lead.created_at).toContain('2026-12-20');
+  });
+});
