@@ -11,6 +11,8 @@ export interface Account {
   isAdmin: boolean;
   /** False for people who only sign in with Google. */
   hasPassword: boolean;
+  /** Nothing but a confirmation or password link is emailed until this is true. */
+  emailConfirmed: boolean;
   /** Whether they want the morning email. Null while no email service is set up. */
   morningMail: boolean | null;
   plan: PlanType;

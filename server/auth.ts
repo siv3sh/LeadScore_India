@@ -6,6 +6,7 @@ import { attempts, ensureIndexes, leads, pushDevices, removedLeads, resetTokens,
 import type { GooglePerson } from './google.js';
 import { UserError } from './input.js';
 import { mailSite, sendMail } from './mail.js';
+import { emailContent } from './messages.js';
 
 const DAY_MS = 86400000;
 export const SESSION_DAYS = 30;
@@ -51,6 +52,15 @@ export async function userForSession(token: string | undefined): Promise<UserDoc
   return session ? (await users()).findOne({ _id: session.userId }) : null;
 }
 
+/** Keeps people who use LeadScore signed in. True when the session was extended. */
+export async function extendSession(token: string): Promise<boolean> {
+  const { modifiedCount } = await (await sessions()).updateOne(
+    { _id: hashToken(token), expiresAt: { $gt: new Date(), $lt: new Date(Date.now() + (SESSION_DAYS / 2) * DAY_MS) } },
+    { $set: { expiresAt: new Date(Date.now() + SESSION_DAYS * DAY_MS) } }
+  );
+  return modifiedCount === 1;
+}
+
 export async function endSession(token: string | undefined): Promise<void> {
   if (token) await (await sessions()).deleteOne({ _id: hashToken(token) });
 }
@@ -76,7 +86,7 @@ export async function signUp(email: string, login: string | GooglePerson, busine
     _id: new ObjectId(),
     email,
     passwordHash: typeof login === 'string' ? await hashPassword(login) : null,
-    ...(typeof login !== 'string' && { googleId: login.id }),
+    ...(typeof login !== 'string' && { googleId: login.id, emailConfirmed: true }),
     businessName,
     isAdmin: false,
     createdAt: now,
@@ -121,7 +131,7 @@ export async function signInWithGoogle(person: GooglePerson, invitedBy?: ObjectI
   if (!sameEmail) return signUp(person.email, person, '', invitedBy);
   // We never checked that whoever chose this account's password owns the address,
   // and Google just did. So that password and its open sessions stop working.
-  await collection.updateOne({ _id: sameEmail._id }, { $set: { googleId: person.id, passwordHash: null } });
+  await collection.updateOne({ _id: sameEmail._id }, { $set: { googleId: person.id, passwordHash: null, emailConfirmed: true } });
   await (await sessions()).deleteMany({ userId: sameEmail._id });
   await (await resetTokens()).deleteMany({ userId: sameEmail._id });
   return sameEmail._id;
@@ -156,7 +166,11 @@ export async function requestReset(email: string): Promise<void> {
   const sent = await sendMail({
     to: email,
     subject: 'Reset your LeadScore password',
-    text: `Open this link to set a new password. It works for ${RESET_MINUTES} minutes.\n\n${site}/reset?token=${token}\n\nIf you did not ask for this, ignore this email.`,
+    ...emailContent({
+      title: 'Set a new password', lines: [`This link works once, for ${RESET_MINUTES} minutes.`],
+      button: { label: 'Set a new password', url: `${site}/reset?token=${token}` },
+      footer: 'If you did not ask for this, ignore this email. Your password stays the same.',
+    }),
   });
   if (!sent) throw new UserError('The email could not be sent. Please try again.', 502);
 }
@@ -168,6 +182,8 @@ export async function resetPassword(token: string, password: string): Promise<Ob
   });
   if (!entry) throw new UserError('That link has expired. Ask for a new one.', 410);
   await setPassword(entry.userId, password);
+  // Only the owner of the address could have opened the link.
+  await (await users()).updateOne({ _id: entry.userId }, { $set: { emailConfirmed: true } });
   return entry.userId;
 }
 

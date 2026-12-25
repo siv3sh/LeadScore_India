@@ -9,7 +9,10 @@ self.addEventListener('push', (event) => {
         self.registration.showNotification(message?.title ?? 'Your list for today is ready', {
           body: message?.body ?? 'Open LeadScore to see who to contact.',
           icon: '/icon-192.png',
-          badge: '/icon-192.png',
+          badge: '/icon-96.png',
+          // A new count replaces the old one instead of piling up.
+          tag: message?.tag ?? 'today',
+          renotify: true,
         })
       )
   );

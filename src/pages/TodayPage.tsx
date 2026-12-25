@@ -3,12 +3,14 @@ import { Link } from 'react-router-dom';
 import { OutcomeCard, PersonCard, displayName, historyText } from '@/components/PersonCard';
 import { ReminderOffer } from '@/components/Reminder';
 import { Notice, Spinner, Tally } from '@/components/ui';
-import { api, errorText } from '@/lib/api';
+import { api, ApiError, errorText } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { loadUnanswered, rememberUnanswered, type Contacted } from '@/lib/unanswered';
 import type { ImportSummary, LeadView, Outcome, TodayView } from '@/types';
 
 const SHEET_STALE_MS = 6 * 60 * 60 * 1000;
 const UNDO_MS = 8000;
+const VIEW_STALE_MS = 10 * 60 * 1000;
 
 function outcomeText(lead: LeadView, outcome: Outcome): string {
   const name = displayName(lead);
@@ -32,10 +34,11 @@ export default function TodayPage() {
   const [error, setError] = useState<string | null>(null);
   const [extra, setExtra] = useState(0);
   /** Set while asking how a call or message went. */
-  const [contacted, setContacted] = useState<{ lead: LeadView; via: 'whatsapp' | 'call' } | null>(null);
+  const [contacted, setContacted] = useState<Contacted | null>(() => loadUnanswered(account?.email));
   const [undo, setUndo] = useState<{ lead: LeadView; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const sheetChecked = useRef(false);
+  const loadedAt = useRef(0);
   /** An answer waits for this, or a slow connection could save them out of order. */
   const savingContact = useRef<Promise<unknown>>(Promise.resolve());
 
@@ -43,6 +46,7 @@ export default function TodayPage() {
     setError(null);
     try {
       setView(await api<TodayView>(`/today?extra=${more}`));
+      loadedAt.current = Date.now();
     } catch (err) {
       setError(errorText(err));
     }
@@ -51,6 +55,20 @@ export default function TodayPage() {
   useEffect(() => {
     void load(extra);
   }, [load, extra]);
+
+  const email = account?.email;
+  useEffect(() => {
+    if (email) rememberUnanswered(email, contacted);
+  }, [email, contacted]);
+
+  // An app left open overnight would otherwise still show yesterday's list.
+  useEffect(() => {
+    const onReturn = () => {
+      if (document.visibilityState === 'visible' && !contacted && Date.now() - loadedAt.current > VIEW_STALE_MS) void load(extra);
+    };
+    document.addEventListener('visibilitychange', onReturn);
+    return () => document.removeEventListener('visibilitychange', onReturn);
+  }, [contacted, extra, load]);
 
   // New rows from a connected Sheet arrive without anyone having to ask.
   useEffect(() => {
@@ -79,12 +97,12 @@ export default function TodayPage() {
     setUndo(null);
     setError(null);
     // Shown at once: WhatsApp is about to cover the screen.
-    setContacted({ lead, via });
+    setContacted({ lead, via, canCancel: true });
     const saving = api<LeadView>(`/people/${lead.id}/contact`, { method: 'POST', body: { via } });
     savingContact.current = saving;
     try {
       const updated = await saving;
-      setContacted((current) => (current?.lead.id === lead.id ? { lead: updated, via } : current));
+      setContacted((current) => (current?.lead.id === lead.id ? { ...current, lead: updated } : current));
       setView((v) => v && { ...v, done: v.done + (isToday(lead.lastContactedAt) ? 0 : 1) });
     } catch (err) {
       setContacted(null);
@@ -106,10 +124,35 @@ export default function TodayPage() {
       advance(lead);
       setUndo({ lead: updated, text: outcomeText(updated, outcome) });
     } catch (err) {
-      setError(errorText(err));
+      failed(err);
     } finally {
       setBusy(false);
     }
+  }
+
+  async function cancelContact({ lead }: Contacted) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await savingContact.current;
+      const restored = await api<LeadView>(`/people/${lead.id}/undo`, { method: 'POST', body: {} });
+      setContacted(null);
+      setView((v) => v && {
+        ...v,
+        done: Math.max(0, v.done - (isToday(restored.lastContactedAt) ? 0 : 1)),
+        people: [restored, ...v.people.filter((p) => p.id !== lead.id)],
+      });
+    } catch (err) {
+      failed(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function failed(err: unknown) {
+    // Deleted on another device meanwhile, so there is nothing left to ask about.
+    if (err instanceof ApiError && err.status === 404) setContacted(null);
+    setError(errorText(err));
   }
 
   async function undoLast(lead: LeadView) {
@@ -117,7 +160,7 @@ export default function TodayPage() {
     try {
       const restored = await api<LeadView>(`/people/${lead.id}/undo`, { method: 'POST', body: {} });
       setView((v) => v && { ...v, people: [restored, ...v.people] });
-      setContacted({ lead: restored, via: restored.lastVia ?? 'whatsapp' });
+      setContacted({ lead: restored, via: restored.lastVia ?? 'whatsapp', canCancel: false });
     } catch (err) {
       setError(errorText(err));
     }
@@ -161,6 +204,7 @@ export default function TodayPage() {
             via={contacted.via}
             onOutcome={(outcome) => void finish(contacted.lead, outcome)}
             onWaiting={() => advance(contacted.lead)}
+            onCancel={contacted.canCancel ? () => void cancelContact(contacted) : undefined}
           />
         ) : next ? (
           <PersonCard

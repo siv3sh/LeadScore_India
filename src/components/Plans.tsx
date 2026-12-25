@@ -88,6 +88,9 @@ export default function Plans() {
         {'. '}
         {account.usedThisMonth.toLocaleString('en-IN')} of {current.lead_limit.toLocaleString('en-IN')} new people added this month.
       </p>
+      {endsAt && !ended && (
+        <p>Renewing {current.name} adds 30 days to the time you have left. A different plan starts at once, and the time left on {current.name} is not carried over.</p>
+      )}
       {error && <Notice tone="error">{error}</Notice>}
       {paid && <Notice tone="success">Payment received. Your {current.name} plan is active.</Notice>}
       <ul className="divide-y divide-line border-y border-line">

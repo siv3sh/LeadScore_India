@@ -34,9 +34,14 @@ export interface UserDoc {
   /** The day of the last morning reminder, as 2026-12-24. */
   remindedOn?: string;
   mailedOn?: string;
+  /** The last day they opened LeadScore. */
+  seenOn?: string;
+  enquiryMailedAt?: Date;
+  /** Set once they open a link we emailed, or Google vouches for the address. */
+  emailConfirmed?: boolean;
   /** Off only when they said so. */
   morningMail?: boolean;
-  /** Lets the link in an email stop the emails without signing in. */
+  /** Only ever sent to their own address: confirms it, and stops emails without signing in. */
   mailCode?: string;
 }
 
@@ -76,6 +81,8 @@ export interface LeadDoc extends LeadProgress {
   source: string;
   note: string;
   enquiredAt: Date | null;
+  /** When they wrote through the form or an ad, rather than being added from a list. */
+  arrivedAt?: Date;
   boughtBefore: boolean;
   /** Status as the file or Sheet last had it, to notice when it changes there. */
   importedStatus: LeadStatus | null;

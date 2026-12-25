@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { MessageCircle, Phone, Search } from 'lucide-react';
 import { displayName, historyText } from '@/components/PersonCard';
@@ -31,6 +31,9 @@ export default function PeoplePage() {
   const [page, setPage] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<LeadView | null>(null);
+  /** The list on screen, so a page that arrives late is not added to another one. */
+  const shown = useRef<unknown>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
 
   const fetchPage = useCallback(
     (index: number) => api<Page>(`/people?filter=${filter.id}&page=${index}&q=${encodeURIComponent(search)}`),
@@ -45,6 +48,7 @@ export default function PeoplePage() {
         fetchPage(0)
           .then((first) => {
             if (!current) return;
+            shown.current = fetchPage;
             setData(first);
             setPage(0);
             setError(null);
@@ -60,12 +64,20 @@ export default function PeoplePage() {
   }, [fetchPage, search]);
 
   async function loadMore() {
+    setLoadingMore(true);
     try {
       const next = await fetchPage(page + 1);
-      setData((d) => d && { ...next, people: [...d.people, ...next.people] });
+      if (shown.current !== fetchPage) return;
+      // People move between pages as they are contacted, so one can come twice.
+      setData((d) => {
+        const known = new Set(d?.people.map((p) => p.id));
+        return d && { ...next, people: [...d.people, ...next.people.filter((p) => !known.has(p.id))] };
+      });
       setPage(page + 1);
     } catch (err) {
       setError(errorText(err));
+    } finally {
+      setLoadingMore(false);
     }
   }
 
@@ -120,7 +132,7 @@ export default function PeoplePage() {
               {data.people.length.toLocaleString('en-IN')} of {data.total.toLocaleString('en-IN')}
             </p>
             {data.people.length < data.total && (
-              <button onClick={() => void loadMore()} className="btn-secondary">
+              <button onClick={() => void loadMore()} disabled={loadingMore} className="btn-secondary">
                 Show more
               </button>
             )}
@@ -133,7 +145,11 @@ export default function PeoplePage() {
           lead={editing}
           onClose={() => setEditing(null)}
           onSaved={(lead) => {
-            replace(lead);
+            const moved = lead.state !== editing.state || lead.status !== editing.status;
+            // Marked as bought under Follow-ups, say: they no longer belong in this list.
+            if (moved && filter.id !== 'all') {
+              setData((d) => d && { total: d.total - 1, people: d.people.filter((p) => p.id !== lead.id) });
+            } else replace(lead);
             setEditing(null);
           }}
           onDeleted={() => {
@@ -252,7 +268,6 @@ function EditSheet({ lead, onClose, onSaved, onDeleted }: {
         <p className="text-slate-700">
           {formatSource(lead.source)}. {historyText(lead)}.
         </p>
-        {error && <Notice tone="error">{error}</Notice>}
         <div>
           <label htmlFor="person-result" className="field-label">What happened</label>
           <select id="person-result" value={result} onChange={(e) => setResult(e.target.value as Result)} className="input-field">
@@ -293,6 +308,7 @@ function EditSheet({ lead, onClose, onSaved, onDeleted }: {
           <label htmlFor="person-phone" className="field-label">Phone</label>
           <input type="tel" required maxLength={30} {...field('phone')} />
         </div>
+        {error && <Notice tone="error">{error}</Notice>}
         <button disabled={busy} className="btn-primary w-full">Save</button>
       </form>
       <div className="mt-3 text-center">

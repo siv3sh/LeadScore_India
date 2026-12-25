@@ -4,7 +4,7 @@ import type { MetaView } from '../src/types/index.js';
 import { ensureIndexes, metaLeads, metaPages, users, type MetaPageDoc, type UserDoc } from './db.js';
 import { UserError } from './input.js';
 import { addEnquiry } from './leads.js';
-import { notify } from './push.js';
+import { announceEnquiry } from './mail.js';
 
 const VERSION = 'v27.0';
 const GRAPH = `https://graph.facebook.com/${VERSION}`;
@@ -204,7 +204,7 @@ async function receiveLead(pageId: string, leadId: string, secret: string): Prom
     { _id: leadId }, { $set: { expiresAt: new Date(Date.now() + 30 * DAY_MS) } }, { upsert: true }
   );
   await update({ error: null, lastLeadAt: new Date() });
-  await notify(user._id).catch((err) => console.error('Notification failed', err));
+  await announceEnquiry(user).catch((err) => console.error('Enquiry not announced', err));
 }
 
 export async function handleMetaWebhook(rawBody: string, signature: string): Promise<200 | 401 | 500> {

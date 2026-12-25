@@ -211,9 +211,12 @@ function changesFrom(existing: LeadDoc, incoming: LeadDoc): Partial<LeadDoc> {
   }
   if (enquiredAgain && existing.state === 'done' && !isClosed(incoming.status)) {
     Object.assign(changes, startAgain(existing));
-  } else if (incoming.status !== existing.importedStatus && incoming.status !== 'new') {
+  } else if (incoming.status !== existing.importedStatus && isClosed(incoming.status)) {
+    Object.assign(changes, { status: incoming.status, state: 'done', followUpAt: null });
+    // A sale first marked in the Sheet belongs in this month's results.
+    if (incoming.status !== existing.status) changes.closedAt = new Date();
+  } else if (incoming.status !== existing.importedStatus && incoming.status !== 'new' && existing.state !== 'done') {
     changes.status = incoming.status;
-    if (isClosed(incoming.status)) Object.assign(changes, { state: 'done', followUpAt: null });
   }
   return changes;
 }
@@ -306,7 +309,7 @@ const isDuplicate = (err: unknown) => err instanceof MongoServerError && err.cod
 export async function addLead(
   user: UserDoc,
   input: { name: string; phone: string; city: string; source: string; note: string },
-  { rank = true } = {}
+  { rank = true, arrived = false } = {}
 ): Promise<LeadView> {
   const key = phoneKey(input.phone);
   const phone = cleanPhone(input.phone);
@@ -335,6 +338,7 @@ export async function addLead(
     false
   );
   lead.note = input.note;
+  if (arrived) lead.arrivedAt = lead.createdAt;
   await collection.deleteMany({ userId: user._id, demo: true });
   try {
     await collection.insertOne(lead);
@@ -365,14 +369,14 @@ export async function addEnquiry(
       { _id: existing._id },
       {
         $set: {
-          ...startAgain(existing), undo: null, enquiredAt: now, source: input.source, note,
+          ...startAgain(existing), undo: null, enquiredAt: now, arrivedAt: now, source: input.source, note,
           name: existing.name || input.name,
         },
       }
     );
   } else {
     try {
-      await addLead(user, { ...input, city: '' }, { rank: false });
+      await addLead(user, { ...input, city: '' }, { rank: false, arrived: true });
     } catch (err) {
       // Sent twice by a double tap: the first one is saved.
       if (!(err instanceof UserError) || err.status !== 409) throw err;
@@ -457,13 +461,17 @@ export async function getToday(user: UserDoc, extra: number): Promise<TodayView>
   const room = Math.max(0, goal - done - due.length);
   // Whoever enquired today is still thinking about it, so they come first.
   const isFresh = new Set(fresh.map((lead) => lead._id.toHexString()));
-  const firstReady = [...fresh, ...ready.filter((lead) => !isFresh.has(lead._id.toHexString()))];
-  const freshRoom = Math.min(room, fresh.length);
+  // Someone who wrote in today is shown even once the goal is met.
+  const wroteIn = (lead: LeadDoc) => Boolean(lead.arrivedAt && lead.arrivedAt >= today);
+  const arrived = fresh.filter(wroteIn);
+  const firstReady = [...arrived, ...fresh.filter((lead) => !wroteIn(lead)), ...ready.filter((lead) => !isFresh.has(lead._id.toHexString()))];
+  const freshRoom = Math.max(arrived.length, Math.min(room, fresh.length));
+  const shown = Math.max(room, freshRoom);
   return {
     done,
     goal,
-    people: [...firstReady.slice(0, freshRoom), ...due, ...firstReady.slice(freshRoom, room)].map(toView),
-    moreReady: Math.max(0, readyTotal - room),
+    people: [...firstReady.slice(0, freshRoom), ...due, ...firstReady.slice(freshRoom, shown)].map(toView),
+    moreReady: Math.max(0, readyTotal - shown),
     empty: total === 0,
   };
 }
@@ -637,7 +645,8 @@ function csvCell(value: unknown): string {
 
 /** Written so the file can be imported again as it is. */
 export async function* exportCsv(user: UserDoc): AsyncGenerator<string> {
-  yield 'name,phone,city,source,enquiry date,status,last contacted,sale amount,note\n';
+  // Without this mark, Excel garbles Hindi and Malayalam names.
+  yield '\uFEFFname,phone,city,source,enquiry date,status,last contacted,sale amount,note\n';
   const day = (date: Date | null) => (date ? date.toLocaleDateString('en-GB') : '');
   for await (const lead of (await leads()).find({ userId: user._id, demo: false })) {
     yield [

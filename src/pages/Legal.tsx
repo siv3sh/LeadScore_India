@@ -229,7 +229,7 @@ export function PrivacyPage() {
       <Section title="4. Who else is involved">
         <p>
           We use MongoDB Atlas to host the database, Vercel to run the app, Razorpay to take payments
-          and Brevo or Resend to send password and morning emails. They process data on our instructions. We do not share your data with anyone else, and we
+          and Brevo or Resend to send password, morning and new-enquiry emails. They process data on our instructions. We do not share your data with anyone else, and we
           do not sell it or use it for advertising.
         </p>
         <p>

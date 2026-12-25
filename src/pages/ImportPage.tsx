@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { FileUp } from 'lucide-react';
 import { FormLink } from '@/components/FormLink';
 import { Notice, Spinner } from '@/components/ui';
@@ -35,10 +35,11 @@ interface Draft {
 
 export default function ImportPage() {
   const { account, refresh } = useAuth();
+  const [params] = useSearchParams();
   // Kept here so nothing typed is lost when a list cannot be read.
   const [pasted, setPasted] = useState('');
   const [url, setUrl] = useState(account?.sheet?.url ?? '');
-  const [way, setWay] = useState<Way>('file');
+  const [way, setWay] = useState<Way>(() => WAYS.find(({ id }) => id === params.get('way'))?.id ?? 'file');
   const [draft, setDraft] = useState<Draft | null>(null);
   const [summary, setSummary] = useState<ImportSummary | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -98,7 +99,7 @@ export default function ImportPage() {
       </div>
     );
   }
-  if (summary) return <Done summary={summary} />;
+  if (summary) return <Done summary={summary} onMore={() => { setSummary(null); setDraft(null); setPasted(''); }} />;
   if (draft) return <Review draft={draft} error={error} onBack={() => { setDraft(null); setError(null); }} onAdd={add} />;
 
   return (
@@ -329,7 +330,7 @@ function Review({ draft, error, onBack, onAdd }: {
   );
 }
 
-function Done({ summary }: { summary: ImportSummary }) {
+function Done({ summary, onMore }: { summary: ImportSummary; onMore: () => void }) {
   const navigate = useNavigate();
   const count = (n: number, one: string, many: string) => `${n.toLocaleString('en-IN')} ${n === 1 ? one : many}`;
   const details = [
@@ -345,6 +346,7 @@ function Done({ summary }: { summary: ImportSummary }) {
       {details.length > 0 && <ul className="mt-4 space-y-2 list-disc pl-5">{details.map((line) => <li key={String(line)}>{line}</li>)}</ul>}
       <div className="mt-6 flex flex-wrap gap-3">
         <button onClick={() => navigate('/')} className="btn-primary min-h-14 text-lg">See today’s list</button>
+        <button onClick={onMore} className="btn-secondary min-h-14">Add more</button>
         {summary.overLimit > 0 && <button onClick={() => navigate('/settings#plan')} className="btn-secondary min-h-14">See plans</button>}
       </div>
     </>

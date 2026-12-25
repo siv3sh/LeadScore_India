@@ -6,6 +6,7 @@ import { Notice } from '@/components/ui';
 import { api, errorText } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { LEGAL_LINKS } from '@/lib/company';
+import { isInAppBrowser } from '@/lib/inAppBrowser';
 import { passwordProblem } from '@/lib/password';
 import { INVITED_TRIAL_DAYS, TRIAL_DAYS } from '@/lib/trial';
 import { PLANS, type Account } from '@/types';
@@ -94,11 +95,15 @@ export default function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
         {sent && <Notice tone="success">If that email has an account, a link is on its way. It works for one hour.</Notice>}
         {google && !forgot && (
           <>
-            {/* A full page visit, since the next stop is Google. */}
-            <a href={`/api/auth/google${inviter ? `?invite=${encodeURIComponent(invite)}` : ''}`} className="btn-secondary w-full min-h-12">
-              <GoogleMark />
-              Continue with Google
-            </a>
+            {isInAppBrowser(navigator.userAgent) ? (
+              <Notice tone="info">To use Google, open this page in Chrome or Safari. Google does not allow it inside other apps.</Notice>
+            ) : (
+              // A full page visit, since the next stop is Google.
+              <a href={`/api/auth/google${inviter ? `?invite=${encodeURIComponent(invite)}` : ''}`} className="btn-secondary w-full min-h-12">
+                <GoogleMark />
+                Continue with Google
+              </a>
+            )}
             <p className="text-center text-slate-700">or use your email</p>
           </>
         )}

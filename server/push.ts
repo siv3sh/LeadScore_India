@@ -1,8 +1,9 @@
 import { createPrivateKey, createPublicKey, generateKeyPairSync, createHash, sign, type JsonWebKey } from 'node:crypto';
 import type { ObjectId } from 'mongodb';
 import { COMPANY } from '../src/lib/company.js';
-import { leads, pushDevices, settings, users, type UserDoc } from './db.js';
+import { pushDevices, settings, users, type UserDoc } from './db.js';
 import { UserError } from './input.js';
+import { countToday, enquiryMessage, todayMessage, type Message } from './messages.js';
 
 /**
  * Browser notifications, sent without any content. The phone then asks our own
@@ -98,29 +99,13 @@ export async function notify(userId: ObjectId): Promise<number> {
 
 const NEW_ENQUIRY_MS = 5 * 60000;
 
-async function countToday(user: UserDoc): Promise<{ due: number; total: number }> {
-  const collection = await leads();
-  const tomorrow = new Date();
-  tomorrow.setHours(24, 0, 0, 0);
-  const [due, ready] = await Promise.all([
-    collection.countDocuments({ userId: user._id, state: 'waiting', followUpAt: { $lt: tomorrow } }),
-    collection.countDocuments({ userId: user._id, state: 'ready' }, { limit: user.dailyGoal }),
-  ]);
-  return { due, total: Math.max(due, Math.min(user.dailyGoal, due + ready)) };
-}
-
 /** What a phone that was just woken should show. */
-export async function currentMessage(user: UserDoc): Promise<{ title: string; body: string }> {
+export async function currentMessage(user: UserDoc): Promise<Message & { tag: string }> {
   const latest = user.lastEnquiry;
   if (latest && Date.now() - latest.at.getTime() < NEW_ENQUIRY_MS) {
-    return { title: `New enquiry from ${latest.name}`, body: 'Reply now, while they are still thinking about it.' };
+    return { ...enquiryMessage(latest.name), tag: `enquiry-${latest.at.getTime()}` };
   }
-  const { due, total } = await countToday(user);
-  if (total === 0) return { title: 'Nobody to contact right now', body: 'New enquiries will show up here.' };
-  return {
-    title: `${total} ${total === 1 ? 'person' : 'people'} to contact today`,
-    body: due > 0 ? `${due} ${due === 1 ? 'is a follow-up' : 'are follow-ups'} you promised.` : 'Start with the likeliest one.',
-  };
+  return { ...todayMessage(await countToday(user)), tag: 'today' };
 }
 
 /**
@@ -136,7 +121,7 @@ export async function remindEveryone(now = new Date()): Promise<number> {
     .toArray();
   let reminded = 0;
   for (let i = 0; i < waiting.length; i += 20) {
-    await Promise.all(
+    await Promise.allSettled(
       waiting.slice(i, i + 20).map(async (user) => {
         const { modifiedCount } = await collection.updateOne(
           { _id: user._id, remindedOn: { $ne: today } },

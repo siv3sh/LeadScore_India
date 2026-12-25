@@ -42,7 +42,7 @@
   }
 
   .btn-header {
-    @apply inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-line bg-white text-slate-600 text-sm font-medium hover:text-ink transition-colors disabled:opacity-40;
+    @apply inline-flex items-center gap-1.5 min-h-11 px-3 py-2 rounded-lg border border-line bg-white text-slate-600 text-sm font-medium hover:text-ink transition-colors disabled:opacity-40;
   }
 
   .link {

@@ -5,7 +5,7 @@ import { limitAttempts } from './auth.js';
 import { users, type UserDoc } from './db.js';
 import { UserError } from './input.js';
 import { addEnquiry } from './leads.js';
-import { notify } from './push.js';
+import { announceEnquiry } from './mail.js';
 
 /** Turning the form off and on again gives a new link, which stops an abused one. */
 export async function setForm(user: UserDoc, on: boolean): Promise<string | null> {
@@ -43,5 +43,5 @@ export async function submitForm(
     if (!(err instanceof UserError) || err.status !== 402) throw err;
     throw new UserError(`${user.businessName} cannot take enquiries here right now. Please contact them directly.`, 409);
   }
-  await notify(user._id).catch((err) => console.error('Notification failed', err));
+  await announceEnquiry(user).catch((err) => console.error('Enquiry not announced', err));
 }

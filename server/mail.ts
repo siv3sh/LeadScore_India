@@ -1,5 +1,7 @@
 import { randomBytes } from 'node:crypto';
-import { leads, users, type UserDoc } from './db.js';
+import { users, type UserDoc } from './db.js';
+import { countToday, emailContent, enquiryMessage, todayMessage } from './messages.js';
+import { notify } from './push.js';
 
 /** Where emails link to, or null until an email service and address are set. */
 export function mailSite(): string | null {
@@ -11,22 +13,23 @@ interface Mail {
   to: string;
   subject: string;
   text: string;
+  html: string;
   headers?: Record<string, string>;
 }
 
-function brevoRequest({ to, subject, text, headers }: Mail): [string, RequestInit] {
+function brevoRequest({ to, subject, text, html, headers }: Mail): [string, RequestInit] {
   const from = process.env.EMAIL_FROM!;
   const [, name, address] = /^(.*?)\s*<(.+)>$/.exec(from) ?? [null, 'LeadScore', from];
   return ['https://api.brevo.com/v3/smtp/email', {
     headers: { 'api-key': process.env.BREVO_API_KEY!, 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ sender: { name: name || 'LeadScore', email: address }, to: [{ email: to }], subject, textContent: text, headers }),
+    body: JSON.stringify({ sender: { name: name || 'LeadScore', email: address }, to: [{ email: to }], subject, textContent: text, htmlContent: html, headers }),
   }];
 }
 
-function resendRequest({ to, subject, text, headers }: Mail): [string, RequestInit] {
+function resendRequest({ to, subject, text, html, headers }: Mail): [string, RequestInit] {
   return ['https://api.resend.com/emails', {
     headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from: process.env.EMAIL_FROM, to, subject, text, headers }),
+    body: JSON.stringify({ from: process.env.EMAIL_FROM, to, subject, text, html, headers }),
   }];
 }
 
@@ -44,35 +47,21 @@ export async function sendMail(mail: Mail): Promise<boolean> {
 
 // --- The morning email -------------------------------------------------------
 
-/** Sample people do not count: nobody should be emailed about them. */
-async function countReal(user: UserDoc): Promise<{ due: number; total: number }> {
-  const collection = await leads();
-  const tomorrow = new Date();
-  tomorrow.setHours(24, 0, 0, 0);
-  const mine = { userId: user._id, demo: false };
-  const [due, ready] = await Promise.all([
-    collection.countDocuments({ ...mine, state: 'waiting', followUpAt: { $lt: tomorrow } }),
-    collection.countDocuments({ ...mine, state: 'ready' }, { limit: user.dailyGoal }),
-  ]);
-  return { due, total: Math.max(due, Math.min(user.dailyGoal, due + ready)) };
+async function codeFor(user: UserDoc): Promise<string> {
+  let { mailCode } = user;
+  if (!mailCode) {
+    // Two emails at once must agree on one code, or the first one's link would not work.
+    const collection = await users();
+    await collection.updateOne({ _id: user._id, mailCode: { $exists: false } }, { $set: { mailCode: randomBytes(18).toString('base64url') } });
+    mailCode = (await collection.findOne({ _id: user._id }))?.mailCode;
+  }
+  return mailCode ?? '';
 }
 
-/** Holds counts only. Customers' names stay out of email. */
-async function morningMail(user: UserDoc, site: string): Promise<Mail | null> {
-  const { due, total } = await countReal(user);
-  if (total === 0) return null;
-  const mailCode = user.mailCode ?? randomBytes(18).toString('base64url');
-  if (!user.mailCode) await (await users()).updateOne({ _id: user._id }, { $set: { mailCode } });
-  const people = `${total} ${total === 1 ? 'person' : 'people'}`;
+async function stopLinks(user: UserDoc, site: string) {
+  const mailCode = await codeFor(user);
   return {
-    to: user.email,
-    subject: `${people} to contact today`,
-    text: [
-      `Good morning, ${user.businessName}.`,
-      `You have ${people} to contact today.${due > 0 ? ` ${due} ${due === 1 ? 'is a follow-up' : 'are follow-ups'} you promised.` : ''}`,
-      `Open today's list: ${site}/`,
-      `Stop these emails: ${site}/stop-emails?code=${mailCode}`,
-    ].join('\n\n'),
+    stopUrl: `${site}/stop-emails?code=${mailCode}`,
     headers: {
       'List-Unsubscribe': `<${site}/api/mail/stop?code=${mailCode}>`,
       'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
@@ -80,16 +69,67 @@ async function morningMail(user: UserDoc, site: string): Promise<Mail | null> {
   };
 }
 
+/** Holds counts only. Customers' names stay out of email. */
+async function morningMail(user: UserDoc, site: string): Promise<Mail | null> {
+  const count = await countToday(user);
+  if (count.total === 0) return null;
+  const { title, body } = todayMessage(count);
+  const { stopUrl, headers } = await stopLinks(user, site);
+  return {
+    to: user.email, subject: title, headers,
+    ...emailContent({
+      title, lines: [`Good morning, ${user.businessName}.`, body],
+      button: { label: 'Open today’s list', url: `${site}/` },
+      footer: 'Sent on mornings when you have someone to contact.', stopUrl,
+    }),
+  };
+}
+
+const HOUR_MS = 3600000;
+
+/** Tells the business about an enquiry: on their phone, or by email when no phone could be reached. */
+export async function announceEnquiry(user: UserDoc): Promise<void> {
+  if ((await notify(user._id)) > 0) return;
+  const site = mailSite();
+  if (!site || !user.emailConfirmed || user.morningMail === false) return;
+  // At most one an hour, so a busy form does not fill their inbox.
+  const { modifiedCount } = await (await users()).updateOne(
+    { _id: user._id, enquiryMailedAt: { $not: { $gt: new Date(Date.now() - HOUR_MS) } } },
+    { $set: { enquiryMailedAt: new Date() } }
+  );
+  if (modifiedCount === 0) return;
+  const { title, body } = enquiryMessage();
+  const { stopUrl, headers } = await stopLinks(user, site);
+  await sendMail({
+    to: user.email, subject: title, headers,
+    ...emailContent({
+      title, lines: [body],
+      button: { label: 'See who it is', url: `${site}/` },
+      footer: 'Sent because no phone of yours has LeadScore notifications on. At most one an hour.', stopUrl,
+    }),
+  });
+}
+
+/** Mail nobody opens gets a sender marked as spam, for every customer. */
+const QUIET_DAYS = 14;
+
 /** Like the notification: nothing before 8, and once a day each, so anyone may call it. */
 export async function mailEveryone(now = new Date()): Promise<number> {
   const site = mailSite();
   if (!site || now.getHours() < 8) return 0;
   const today = now.toLocaleDateString('en-CA');
   const collection = await users();
-  const waiting = await collection.find({ morningMail: { $ne: false }, mailedOn: { $ne: today } }).toArray();
+  const quietSince = new Date(now.getTime() - QUIET_DAYS * 24 * HOUR_MS);
+  const waiting = await collection
+    .find({
+      emailConfirmed: true, morningMail: { $ne: false }, mailedOn: { $ne: today },
+      $or: [{ seenOn: { $gte: quietSince.toLocaleDateString('en-CA') } }, { seenOn: { $exists: false }, createdAt: { $gte: quietSince } }],
+    })
+    .toArray();
   let sent = 0;
   for (let i = 0; i < waiting.length; i += 20) {
-    await Promise.all(
+    // One account's trouble must not cost everyone after it their email.
+    await Promise.allSettled(
       waiting.slice(i, i + 20).map(async (user) => {
         const { modifiedCount } = await collection.updateOne(
           { _id: user._id, mailedOn: { $ne: today } }, { $set: { mailedOn: today } }
@@ -100,6 +140,26 @@ export async function mailEveryone(now = new Date()): Promise<number> {
     );
   }
   return sent;
+}
+
+/** A mistyped address must not get a stranger this business's emails. */
+export async function askToConfirm(user: UserDoc): Promise<boolean> {
+  const site = mailSite();
+  if (!site) return false;
+  return sendMail({
+    to: user.email, subject: 'Confirm your email for LeadScore',
+    ...emailContent({
+      title: 'Is this your email address?',
+      lines: ['Confirm it to get your morning list and new-enquiry alerts here.'],
+      button: { label: 'Yes, this is mine', url: `${site}/confirm-email?code=${await codeFor(user)}` },
+      footer: 'If you did not sign up for LeadScore, ignore this email. You will not get another.',
+    }),
+  });
+}
+
+export async function confirmEmail(code: string): Promise<boolean> {
+  if (!code) return false;
+  return (await (await users()).updateOne({ mailCode: code }, { $set: { emailConfirmed: true } })).matchedCount === 1;
 }
 
 /** Null when there is nobody real to contact, so there is nothing to show. */

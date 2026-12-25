@@ -131,7 +131,7 @@ function GoogleSheet({ account }: { account: Account }) {
     return (
       <>
         <p>Connect the Sheet where your enquiries arrive, and new ones join your list by themselves.</p>
-        <Link to="/add" className="btn-secondary mt-3">Connect a Sheet</Link>
+        <Link to="/add?way=sheet" className="btn-secondary mt-3">Connect a Sheet</Link>
       </>
     );
   }

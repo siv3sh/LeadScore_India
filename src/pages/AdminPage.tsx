@@ -82,14 +82,14 @@ export default function AdminPage() {
                 <h1 className="text-sm font-bold text-slate-900 leading-tight truncate">
                   Administrator
                 </h1>
-                <p className="text-[11px] text-slate-400 leading-tight truncate">
+                <p className="text-sm text-slate-600 leading-tight truncate">
                   {account?.email}
                 </p>
               </div>
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
-              <button onClick={() => void load()} disabled={loading} className="btn-header">
+              <button onClick={() => void load()} disabled={loading} aria-label="Refresh" className="btn-header">
                 <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
                 <span className="hidden sm:inline">Refresh</span>
               </button>
@@ -110,14 +110,14 @@ export default function AdminPage() {
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-4">
           {summaryCards.map((card) => (
             <div key={card.label} className="card p-4">
-              <p className="text-[11px] text-slate-500">{card.label}</p>
+              <p className="text-sm text-slate-500">{card.label}</p>
               <p className="text-2xl font-bold text-slate-900 tracking-tight">{card.value}</p>
             </div>
           ))}
         </div>
 
         <div className="card p-4 mb-6">
-          <p className="text-[11px] text-slate-500 mb-2">Accounts by plan</p>
+          <p className="text-sm text-slate-500 mb-2">Accounts by plan</p>
           <div className="flex flex-wrap gap-2">
             {stats.byPlan.map((entry) => (
               <span
@@ -171,7 +171,27 @@ export default function AdminPage() {
               </p>
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <>
+            <ul className="lg:hidden divide-y divide-line">
+              {visible.map((row) => (
+                <li key={row.userId} className="p-4 flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="font-semibold break-words">{row.businessName || 'No name yet'}</p>
+                    <p className="text-base text-slate-700 break-all">{row.email}</p>
+                    <p className="text-base text-slate-700">
+                      <span className="capitalize">{row.plan}</span>, {row.status}, ends {formatDate(row.plan === 'free' ? row.trialEndsAt : row.periodEndsAt)}
+                    </p>
+                    <p className="text-base text-slate-700">
+                      {row.leadsThisMonth.toLocaleString('en-IN')} of {row.leadLimit.toLocaleString('en-IN')} leads this month
+                    </p>
+                  </div>
+                  {row.isAdmin ? <span className="text-base text-slate-700">Admin</span> : (
+                    <button onClick={() => setEditing(row)} className="btn-secondary shrink-0">Plan</button>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <div className="hidden lg:block overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="bg-slate-50 text-slate-500">
                   <tr>
@@ -196,7 +216,7 @@ export default function AdminPage() {
                           <div className="flex items-center gap-2">
                             <span className="text-slate-800">{row.email || '—'}</span>
                             {row.isAdmin && (
-                              <span className="text-[10px] font-bold tracking-wide text-blue-700 bg-blue-50 border border-blue-200 rounded-full px-1.5 py-0.5">
+                              <span className="text-xs font-bold tracking-wide text-blue-700 bg-blue-50 border border-blue-200 rounded-full px-1.5 py-0.5">
                                 ADMIN
                               </span>
                             )}
@@ -207,7 +227,7 @@ export default function AdminPage() {
                         <td className="px-4 py-3 text-slate-600">{row.status}</td>
                         <td className="px-4 py-3">
                           {row.planSource === 'manual' ? (
-                            <span className="text-[10px] font-bold tracking-wide text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-1.5 py-0.5">
+                            <span className="text-xs font-bold tracking-wide text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-1.5 py-0.5">
                               MANUAL
                             </span>
                           ) : (
@@ -227,14 +247,12 @@ export default function AdminPage() {
                           {row.leadLimit.toLocaleString('en-IN')}
                         </td>
                         <td className="px-4 py-3 text-right">
-                          <button
-                            onClick={() => setEditing(row)}
-                            className="btn-header"
-                            title="Change plan"
-                          >
-                            <SlidersHorizontal className="w-3.5 h-3.5" />
-                            <span className="hidden sm:inline">Plan</span>
-                          </button>
+                          {!row.isAdmin && (
+                            <button onClick={() => setEditing(row)} className="btn-header">
+                              <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
+                              Plan
+                            </button>
+                          )}
                         </td>
                       </tr>
                     );
@@ -242,13 +260,14 @@ export default function AdminPage() {
                 </tbody>
               </table>
             </div>
+            </>
           )}
         </div>
 
         <div className="card mt-6">
           <div className="px-4 py-3 border-b border-slate-100">
             <h2 className="text-sm font-semibold text-slate-800">Recent admin actions</h2>
-            <p className="text-[11px] text-slate-400 mt-0.5">
+            <p className="text-sm text-slate-600 mt-0.5">
               Every manual plan change, with who made it and why. Cannot be edited or deleted.
             </p>
           </div>

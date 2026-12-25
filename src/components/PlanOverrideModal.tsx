@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { AlertCircle, Loader2, X } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
+import { Notice, Sheet } from '@/components/ui';
 import { applyPlanOverride, expiryFromDays, type AdminUserRow } from '@/lib/adminApi';
 import { formatTrialEnd } from '@/lib/trial';
 import { PLANS, getPlan, type PlanType, type SubStatus } from '@/types';
@@ -50,35 +51,11 @@ export default function PlanOverrideModal({ row, onClose, onSaved }: PlanOverrid
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md max-h-[90vh] overflow-y-auto">
-        <div className="flex items-start justify-between px-7 pt-6 pb-2">
-          <div className="min-w-0">
-            <h2 className="text-lg font-bold text-slate-900">Change plan</h2>
-            <p className="text-sm text-slate-500 mt-1 truncate">
-              {row.email} · {row.businessName}
-            </p>
-          </div>
-          <button
-            onClick={onClose}
-            disabled={saving}
-            className="text-slate-400 hover:text-slate-600 transition shrink-0 ml-4 disabled:opacity-40"
-            aria-label="Close plan override"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        {error && (
-          <div className="mx-7 mt-3 flex items-start gap-2 text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-4 py-3">
-            <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
-
-        <div className="px-7 py-5 space-y-4">
+    <Sheet title="Change plan" onClose={() => { if (!saving) onClose(); }}>
+        <p className="text-slate-700 break-words">{row.email}, {row.businessName}</p>
+        <div className="py-5 space-y-4">
           <div>
-            <label htmlFor="override-plan" className="block text-xs font-medium text-slate-600 mb-1.5">
+            <label htmlFor="override-plan" className="field-label">
               Plan
             </label>
             <select
@@ -96,7 +73,7 @@ export default function PlanOverrideModal({ row, onClose, onSaved }: PlanOverrid
           </div>
 
           <div>
-            <label htmlFor="override-status" className="block text-xs font-medium text-slate-600 mb-1.5">
+            <label htmlFor="override-status" className="field-label">
               Status
             </label>
             <select
@@ -112,7 +89,7 @@ export default function PlanOverrideModal({ row, onClose, onSaved }: PlanOverrid
               ))}
             </select>
             {status !== 'active' && (
-              <p className="text-[11px] text-amber-700 mt-1.5">
+              <p className="text-base text-amber-700 mt-1.5">
                 Only an active subscription grants its plan limit. This account will be held to the
                 free limit of {getPlan('free').lead_limit.toLocaleString('en-IN')} leads a month.
               </p>
@@ -120,7 +97,7 @@ export default function PlanOverrideModal({ row, onClose, onSaved }: PlanOverrid
           </div>
 
           <div>
-            <label htmlFor="override-days" className="block text-xs font-medium text-slate-600 mb-1.5">
+            <label htmlFor="override-days" className="field-label">
               Grant for
             </label>
             <div className="flex flex-wrap gap-1.5 mb-2">
@@ -129,7 +106,7 @@ export default function PlanOverrideModal({ row, onClose, onSaved }: PlanOverrid
                   key={days}
                   type="button"
                   onClick={() => setDurationDays(days)}
-                  className={`px-2.5 py-1 rounded-md text-xs font-medium border transition ${
+                  className={`min-h-11 px-3 rounded-md text-base font-medium border transition ${
                     durationDays === days
                       ? 'bg-slate-900 text-white border-slate-900'
                       : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
@@ -148,14 +125,14 @@ export default function PlanOverrideModal({ row, onClose, onSaved }: PlanOverrid
               onChange={(e) => setDurationDays(parseInt(e.target.value, 10))}
               className="input-field"
             />
-            <p className="text-[11px] text-slate-400 mt-1.5">
+            <p className="text-base text-slate-700 mt-1.5">
               Ends {previewExpiry}.{' '}
               New people cannot be added after this date.
             </p>
           </div>
 
           <div>
-            <label htmlFor="override-note" className="block text-xs font-medium text-slate-600 mb-1.5">
+            <label htmlFor="override-note" className="field-label">
               Why is this changing? <span className="text-red-500">*</span>
             </label>
             <textarea
@@ -166,13 +143,15 @@ export default function PlanOverrideModal({ row, onClose, onSaved }: PlanOverrid
               placeholder="e.g. Agreed 3 months free during onboarding"
               className="input-field resize-none"
             />
-            <p className="text-[11px] text-slate-400 mt-1.5">
+            <p className="text-base text-slate-700 mt-1.5">
               Saved to the audit trail with your name and cannot be edited later.
             </p>
           </div>
         </div>
 
-        <div className="flex gap-2 px-7 pb-6">
+        {/* Beside the button: on a phone the top of this panel is out of sight. */}
+        {error && <div className="mb-4"><Notice tone="error">{error}</Notice></div>}
+        <div className="flex gap-2">
           <button onClick={onClose} disabled={saving} className="btn-secondary flex-1">
             Cancel
           </button>
@@ -185,7 +164,6 @@ export default function PlanOverrideModal({ row, onClose, onSaved }: PlanOverrid
             Save change
           </button>
         </div>
-      </div>
-    </div>
+    </Sheet>
   );
 }

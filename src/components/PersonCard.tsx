@@ -106,10 +106,12 @@ interface OutcomeCardProps {
   onOutcome: (outcome: Outcome) => void;
   /** Leaves the automatic follow-up in place. */
   onWaiting: () => void;
+  /** They opened WhatsApp or the dialler but did nothing there. */
+  onCancel?: () => void;
 }
 
 /** Asked right after a call or message. One tap moves to the next person. */
-export function OutcomeCard({ lead, via, onOutcome, onWaiting }: OutcomeCardProps) {
+export function OutcomeCard({ lead, via, onOutcome, onWaiting, onCancel }: OutcomeCardProps) {
   const [step, setStep] = useState<'ask' | 'bought' | 'later'>('ask');
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
@@ -230,6 +232,11 @@ export function OutcomeCard({ lead, via, onOutcome, onWaiting }: OutcomeCardProp
             ? 'With no answer, they come back tomorrow.'
             : 'If they do not reply, they come back in 2 days.'}
       </p>
+      {onCancel && (
+        <button onClick={onCancel} className="mt-1 min-h-11 underline underline-offset-4">
+          {via === 'call' ? 'I did not call' : 'I did not send it'}
+        </button>
+      )}
     </section>
   );
 }

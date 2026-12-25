@@ -89,13 +89,19 @@ export function MorningEmail({ account }: { account: Account }) {
   }
   const turn = (morningMail: boolean) => run(async () => {
     setAccount(await api<Account>('/me', { method: 'PATCH', body: { morningMail } }));
-    return morningMail ? 'Morning emails are on.' : 'Morning emails are off.';
+    return morningMail ? 'Emails are on.' : 'Emails are off.';
   });
 
   return (
     <div className="mt-6">
       <h3 className="font-semibold">By email</h3>
-      <p>{account.morningMail ? `Sent to ${account.email} on mornings when there is someone to contact.` : 'Morning emails are off.'}</p>
+      <p>
+        {!account.morningMail
+          ? 'Emails are off.'
+          : account.emailConfirmed
+            ? `Sent to ${account.email} on mornings when there is someone to contact, and when an enquiry arrives while no phone has notifications on. Morning emails pause if you have not opened LeadScore for two weeks.`
+            : `First confirm that ${account.email} is yours. Tap below, then open the link we send.`}
+      </p>
       {message && <div className="mt-3"><Notice tone={message.tone}>{message.text}</Notice></div>}
       <div className="mt-3 flex flex-wrap gap-3">
         {account.morningMail && (
@@ -106,7 +112,7 @@ export function MorningEmail({ account }: { account: Account }) {
               return 'Sent. Check your inbox, and Spam if it is not there.';
             })}
           >
-            Email me now
+            {account.emailConfirmed ? 'Email me now' : 'Send the link'}
           </button>
         )}
         <button disabled={busy} className="btn-secondary" onClick={() => void turn(!account.morningMail)}>

@@ -33,6 +33,7 @@ function toAccount(user: UserDoc): Account {
     businessName: user.businessName,
     isAdmin: user.isAdmin,
     hasPassword: user.passwordHash !== null,
+    emailConfirmed: user.emailConfirmed === true,
     morningMail: mail.mailSite() ? user.morningMail !== false : null,
     plan: user.plan,
     planStatus: user.planStatus,
@@ -65,7 +66,11 @@ async function startSession(c: Context, userId: UserDoc['_id']) {
 }
 
 async function openSession(c: Context, userId: UserDoc['_id']) {
-  setCookie(c, COOKIE, await auth.createSession(userId), {
+  keepCookie(c, await auth.createSession(userId));
+}
+
+function keepCookie(c: Context, token: string) {
+  setCookie(c, COOKIE, token, {
     path: '/',
     httpOnly: true,
     sameSite: 'Lax',
@@ -124,7 +129,11 @@ app.post('/auth/signup', async (c) => {
   const password = newPassword(body.password, address);
   await auth.limitAttempts(`signup:${clientIp(c)}`, 20, 60);
   const inviter = await findInviter(text(body.invite, 20));
-  return startSession(c, await auth.signUp(address, password, businessName, inviter?._id));
+  const id = await auth.signUp(address, password, businessName, inviter?._id);
+  const user = await (await users()).findOne({ _id: id });
+  // The account works without it, so trouble with email must not stop anyone joining.
+  if (user) await mail.askToConfirm(user).catch((err) => console.error('Confirmation not sent', err));
+  return startSession(c, id);
 });
 
 app.post('/auth/login', async (c) => {
@@ -171,6 +180,13 @@ app.post('/mail/stop', async (c) => {
   return c.json({});
 });
 
+app.post('/mail/confirm', async (c) => {
+  if (!(await mail.confirmEmail(text(c.req.query('code'), 40)))) {
+    throw new UserError('This link is incomplete. Open it from the email again.', 404);
+  }
+  return c.json({});
+});
+
 app.post('/auth/logout', async (c) => {
   await auth.endSession(getCookie(c, COOKIE));
   deleteCookie(c, COOKIE, { path: '/' });
@@ -208,14 +224,20 @@ app.get('/invite/:code', async (c) => {
 });
 
 app.get('/cron/remind', async (c) => {
-  await Promise.all([push.remindEveryone(), mail.mailEveryone()]);
+  const results = await Promise.allSettled([push.remindEveryone(), mail.mailEveryone()]);
+  for (const result of results) if (result.status === 'rejected') console.error('Morning reminders failed', result.reason);
   return c.json({});
 });
 
 // Null rather than an error: visitors ask this on every page load.
 app.get('/me', async (c) => {
-  const user = await auth.userForSession(getCookie(c, COOKIE));
-  return c.json(user && toAccount(user));
+  const token = getCookie(c, COOKIE);
+  const user = await auth.userForSession(token);
+  if (!user) return c.json(null);
+  if (await auth.extendSession(token!)) keepCookie(c, token!);
+  const seenOn = new Date().toLocaleDateString('en-CA');
+  if (user.seenOn !== seenOn) await (await users()).updateOne({ _id: user._id }, { $set: { seenOn } });
+  return c.json(toAccount(user));
 });
 
 // --- Signed in ---
@@ -294,6 +316,10 @@ app.post('/push/test', async (c) => {
 app.post('/mail/test', async (c) => {
   await auth.limitAttempts(`mail-test:${c.var.user._id.toHexString()}`, 3, 60);
   if (!mail.mailSite()) throw new UserError('Emails are not set up yet.', 500);
+  if (!c.var.user.emailConfirmed) {
+    if (!(await mail.askToConfirm(c.var.user))) throw new UserError('The email could not be sent. Please try again.', 502);
+    return c.json({});
+  }
   const sent = await mail.mailNow(c.var.user);
   if (sent === null) throw new UserError('There is nobody to contact today, so there is nothing to email. Add people first.');
   if (!sent) throw new UserError('The email could not be sent. Please try again.', 502);

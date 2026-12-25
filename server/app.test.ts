@@ -20,6 +20,8 @@ describe.skipIf(!uri)('API', () => {
   });
   beforeEach(async () => {
     vi.unstubAllGlobals();
+    // Otherwise every later sign-up would try to send a real email.
+    for (const key of ['BREVO_API_KEY', 'RESEND_API_KEY', 'EMAIL_FROM', 'APP_URL']) delete process.env[key];
     for (const { name } of await db().listCollections().toArray()) await db().collection(name).deleteMany({});
   });
   afterAll(() => client.close());
@@ -589,6 +591,8 @@ describe.skipIf(!uri)('API', () => {
     Object.assign(process.env, { BREVO_API_KEY: 'k', EMAIL_FROM: 'LeadScore <hi@x.in>', APP_URL: 'https://x.in' });
     const send = vi.fn<typeof fetch>(async () => new Response('{}', { status: 201 }));
     vi.stubGlobal('fetch', send);
+    expect(await mailEveryone(at(9, 27))).toBe(0);
+    await db().collection('users').updateMany({}, { $set: { emailConfirmed: true } });
     expect(await mailEveryone(at(7))).toBe(0);
     expect((await Promise.all([mailEveryone(at(9)), mailEveryone(at(9))])).sort()).toEqual([0, 1]);
     expect(send).toHaveBeenCalledTimes(1);
@@ -605,6 +609,99 @@ describe.skipIf(!uri)('API', () => {
     delete process.env.BREVO_API_KEY;
     delete process.env.EMAIL_FROM;
     expect((await busy<Account>('GET', '/me')).data.morningMail).toBeNull();
+  });
+
+  it('emails nobody until they confirm the address is theirs', async () => {
+    Object.assign(process.env, { BREVO_API_KEY: 'k', EMAIL_FROM: 'LeadScore <hi@x.in>', APP_URL: 'https://x.in' });
+    const send = vi.fn<typeof fetch>(async () => new Response('{}', { status: 201 }));
+    vi.stubGlobal('fetch', send);
+    const mails = () => send.mock.calls.map(([, init]) => JSON.parse(init!.body as string));
+    try {
+      const call = await signedUp();
+      expect(mails()).toMatchObject([{ subject: 'Confirm your email for LeadScore' }]);
+      const { formCode } = (await call<{ formCode: string }>('PUT', '/form', { on: true })).data;
+      const enquire = (i: number) => browser()('POST', `/form/${formCode}`, { name: 'Anu <b>', phone: phone(i) });
+      await enquire(1);
+      expect(send).toHaveBeenCalledTimes(1);
+
+      expect((await browser()('POST', '/mail/confirm?code=')).status).toBe(404);
+      expect((await browser()('POST', '/mail/confirm?code=wrong')).status).toBe(404);
+      expect((await call<Account>('GET', '/me')).data.emailConfirmed).toBe(false);
+      const code = /code=([\w-]+)/.exec(mails()[0].textContent)![1];
+      expect((await browser()('POST', `/mail/confirm?code=${code}`)).status).toBe(200);
+      expect((await call<Account>('GET', '/me')).data.emailConfirmed).toBe(true);
+
+      // One alert an hour however many write in, and never a customer's name.
+      await enquire(2);
+      await enquire(3);
+      expect(mails().slice(1)).toMatchObject([{ subject: 'You have a new enquiry' }]);
+      expect(JSON.stringify(mails())).not.toContain('Anu');
+      // A phone that can be reached makes the email needless.
+      await db().collection('users').updateOne({}, { $unset: { enquiryMailedAt: 1 } });
+      await call('POST', '/push', { endpoint: 'https://fcm.googleapis.com/fcm/send/abc' });
+      send.mockClear();
+      await enquire(4);
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(String(send.mock.calls[0][0])).toContain('fcm.googleapis.com');
+    } finally {
+      delete process.env.BREVO_API_KEY;
+      delete process.env.EMAIL_FROM;
+    }
+  });
+
+  it('escapes a business name in emails, and stops writing to people who left', async () => {
+    const { mailEveryone } = await import('./mail.js');
+    const call = browser();
+    await call('POST', '/auth/signup', { email: 'a@shop.in', password: 'long-enough-1', businessName: '<img src=x> & Co' });
+    await importCsv(call, [`Asha,${phone(1)},fb,${day(1)},new`]);
+    const account = { emailConfirmed: true, seenOn: '2026-12-20' };
+    await db().collection('users').updateOne({}, { $set: account });
+    Object.assign(process.env, { BREVO_API_KEY: 'k', EMAIL_FROM: 'LeadScore <hi@x.in>', APP_URL: 'https://x.in' });
+    const send = vi.fn<typeof fetch>(async () => new Response('{}', { status: 201 }));
+    vi.stubGlobal('fetch', send);
+    try {
+      expect(await mailEveryone(new Date(2027, 0, 5, 9))).toBe(0);
+      expect(await mailEveryone(new Date(2027, 0, 2, 9))).toBe(1);
+      const { htmlContent } = JSON.parse(send.mock.calls[0][1]!.body as string);
+      expect(htmlContent).toContain('&lt;img src=x&gt; &amp; Co');
+      expect(htmlContent).not.toContain('<img');
+    } finally {
+      delete process.env.BREVO_API_KEY;
+      delete process.env.EMAIL_FROM;
+    }
+  });
+
+  it('keeps a sale marked in the app when the Sheet’s own column changes later', async () => {
+    const call = await signedUp();
+    await importCsv(call, [`Asha,${phone(1)},fb,${day(1)},new`, `Ravi,${phone(2)},fb,${day(1)},new`]);
+    const { people } = (await call<{ people: LeadView[] }>('GET', '/people')).data;
+    const asha = people.find((p) => p.name === 'Asha')!;
+    await call('POST', `/people/${asha.id}/outcome`, { type: 'bought', amount: 500 });
+    await importCsv(call, [`Asha,${phone(1)},fb,${day(1)},contacted`, `Ravi,${phone(2)},fb,${day(1)},won`]);
+    expect((await call<ResultsView>('GET', '/results')).data).toMatchObject({ sales: 2, saleValue: 500 });
+  });
+
+  it('shows a new enquiry even after the day’s goal is met', async () => {
+    const call = await signedUp();
+    await call('PATCH', '/me', { dailyGoal: 5 });
+    await importCsv(call, [1, 2, 3, 4, 5, 6, 7].map((i) => `P${i},${phone(i)},fb,${day(0)},new`));
+    for (const { id } of (await today(call)).people) await call('POST', `/people/${id}/contact`, { via: 'call' });
+    expect((await today(call)).people).toEqual([]);
+    const { formCode } = (await call<{ formCode: string }>('PUT', '/form', { on: true })).data;
+    await browser()('POST', `/form/${formCode}`, { name: 'Anu', phone: phone(9) });
+    expect(await today(call)).toMatchObject({ people: [{ name: 'Anu' }], moreReady: 2 });
+  });
+
+  it('keeps people who use it signed in, and only them', async () => {
+    const call = await signedUp();
+    const sessions = db().collection('sessions');
+    const left = async () => ((await sessions.findOne({}))!.expiresAt.getTime() - Date.now()) / 864e5;
+    await sessions.updateOne({}, { $set: { expiresAt: new Date(Date.now() + 5 * 864e5) } });
+    await call('GET', '/me');
+    expect(await left()).toBeGreaterThan(29);
+    await sessions.updateOne({}, { $set: { expiresAt: new Date(Date.now() - 1000) } });
+    expect((await call('GET', '/me')).data).toBeNull();
+    expect(await left()).toBeLessThan(0);
   });
 
   describe('Meta ads', () => {

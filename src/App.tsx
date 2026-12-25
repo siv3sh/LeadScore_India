@@ -15,6 +15,7 @@ const ImportPage = lazy(() => import('@/pages/ImportPage'));
 const ResultsPage = lazy(() => import('@/pages/ResultsPage'));
 const SettingsPage = lazy(() => import('@/pages/SettingsPage'));
 const StopEmailsPage = lazy(() => import('@/pages/StopEmailsPage'));
+const ConfirmEmailPage = lazy(() => import('@/pages/ConfirmEmailPage'));
 const NameBusinessPage = lazy(() => import('@/pages/NameBusinessPage'));
 const EnquiryPage = lazy(() => import('@/pages/EnquiryPage'));
 const AdminPage = lazy(() => import('@/pages/AdminPage'));
@@ -60,6 +61,7 @@ function Screens() {
         <Route path="/guides/call-list-from-excel-india" element={<ExcelGuide />} />
         <Route path="/e/:code" element={<EnquiryPage />} />
         <Route path="/reset" element={<ResetPasswordPage />} />
+        <Route path="/confirm-email" element={<ConfirmEmailPage />} />
         <Route path="/stop-emails" element={<StopEmailsPage />} />
         {account && !account.businessName && <Route path="*" element={<NameBusinessPage />} />}
 
