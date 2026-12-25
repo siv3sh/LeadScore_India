@@ -103,6 +103,20 @@ export interface AdminActionDoc {
   createdAt: Date;
 }
 
+const PROD_DB = 'leadscore';
+const DEV_DB = 'leadscore_dev';
+
+/** Production and develop never share a database, even when MONGODB_DB is missing or copied across. */
+export function databaseName(env: NodeJS.ProcessEnv = process.env): string {
+  const production = env.VERCEL_ENV === 'production';
+  const name = env.MONGODB_DB || (production ? PROD_DB : DEV_DB);
+  // VERCEL_ENV is unset on a laptop, where make-admin may target production on purpose.
+  if (env.VERCEL_ENV && production !== (name === PROD_DB)) {
+    throw new Error(`MONGODB_DB is "${name}" on a ${env.VERCEL_ENV} deployment. Use ${PROD_DB} for production and ${DEV_DB} elsewhere.`);
+  }
+  return name;
+}
+
 // Kept across requests: a warm serverless function reuses its connection.
 let connection: Promise<Db> | null = null;
 
@@ -110,6 +124,7 @@ export function getDb(): Promise<Db> {
   if (!connection) {
     const uri = process.env.MONGODB_URI;
     if (!uri) throw new Error('MONGODB_URI is not set');
+    const name = databaseName();
     connection = new MongoClient(uri, { maxPoolSize: 5, serverSelectionTimeoutMS: 8000 })
       .connect()
       .catch((err) => {
@@ -118,7 +133,7 @@ export function getDb(): Promise<Db> {
         if (err?.code !== 'ENOTFOUND') throw err;
         throw new Error('MONGODB_URI is wrong: its server was not found. Check the password for symbols such as @.');
       })
-      .then((client) => client.db(process.env.MONGODB_DB || 'leadscore'));
+      .then((client) => client.db(name));
     // A failed connection must not be remembered, or every later request fails too.
     connection.catch(() => {
       connection = null;

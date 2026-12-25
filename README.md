@@ -45,7 +45,7 @@ API tests are skipped without `TEST_MONGODB_URI`. They empty a database called `
 ## Going live
 
 1. **MongoDB Atlas**: create a cluster in Mumbai (`ap-south-1`), a database user with a strong password, and under Network Access allow `0.0.0.0/0` (Vercel has no fixed addresses). Turn on backups once customers depend on it.
-2. **Vercel environment variables**: everything in `.env.example`. Use `MONGODB_DB=leadscore` for Production and `leadscore_dev` for Preview. `APP_URL` is the public address without a trailing slash.
+2. **Vercel environment variables**: everything in `.env.example`. Use `MONGODB_DB=leadscore` for Production and `leadscore_dev` for Preview. The API refuses to run if the two are mixed up. Safer still, give each its own database user, so the Preview `MONGODB_URI` cannot open production data. `APP_URL` is the public address without a trailing slash.
 3. **Resend**: verify the sending domain, then set `RESEND_API_KEY` and `EMAIL_FROM`.
 4. **Razorpay**: set the live keys, then add a webhook for `payment.captured` to `https://<domain>/api/billing/webhook` and put its secret in `RAZORPAY_WEBHOOK_SECRET`.
 5. Merge to `main`. The function runs in Mumbai (`bom1` in `vercel.json`), next to the database.
