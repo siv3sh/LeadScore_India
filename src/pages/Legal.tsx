@@ -231,6 +231,12 @@ export function PrivacyPage() {
           and Resend to send password emails. They process data on our instructions. We do not share your data with anyone else, and we
           do not sell it or use it for advertising.
         </p>
+        <p>
+          If you connect a Facebook Page, Meta sends us the leads from your ad forms: the name, phone number and
+          answers each person gave. We add them to your list and use them for nothing else. We keep the Page's name and an
+          encrypted access key until you press Disconnect in Settings or delete your account. Either one removes them. To
+          remove the leads too, delete those people or your account.
+        </p>
       </Section>
 
       <Section title="5. How it is protected">

@@ -95,6 +95,17 @@ export interface PaymentDoc {
   createdAt: Date;
 }
 
+/** A Facebook Page, by its Facebook id. Belongs to one business at a time. */
+export interface MetaPageDoc {
+  _id: string;
+  userId: ObjectId;
+  name: string;
+  /** Encrypted. */
+  token: string;
+  error: string | null;
+  lastLeadAt: Date | null;
+}
+
 export interface AdminActionDoc {
   _id: ObjectId;
   adminId: ObjectId;
@@ -159,6 +170,9 @@ export const sessions = () => collection<SessionDoc>('sessions');
 export const resetTokens = () => collection<SessionDoc>('resetTokens');
 export const payments = () => collection<PaymentDoc>('payments');
 export const adminActions = () => collection<AdminActionDoc>('adminActions');
+export const metaPages = () => collection<MetaPageDoc>('metaPages');
+/** Ad leads already added, since Meta may send one twice. */
+export const metaLeads = () => collection<{ _id: string; expiresAt: Date }>('metaLeads');
 export const attempts = () =>
   collection<{ _id: string; count: number; expiresAt: Date }>('attempts');
 
@@ -194,6 +208,8 @@ async function createIndexes() {
     (await sessions()).createIndex({ userId: 1 }),
     (await resetTokens()).createIndex({ expiresAt: 1 }, expire),
     (await attempts()).createIndex({ expiresAt: 1 }, expire),
+    (await metaPages()).createIndex({ userId: 1 }),
+    (await metaLeads()).createIndex({ expiresAt: 1 }, expire),
     (await adminActions()).createIndex({ createdAt: -1 }),
   ]);
 }

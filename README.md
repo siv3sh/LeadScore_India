@@ -42,6 +42,17 @@ TEST_MONGODB_URI=mongodb://localhost:27017 npm test
 
 API tests are skipped without `TEST_MONGODB_URI`. They empty a database called `leadscore_test`, so never point them at a server that holds real data under that name.
 
+## Leads from Meta ads
+
+Customers connect their Page in Settings, and `server/meta.ts` adds each new lead from their ad forms. It stays off until `META_APP_ID`, `META_APP_SECRET` and `META_VERIFY_TOKEN` (any long random text) are set. In the Meta app:
+
+1. Add `https://<domain>/api/meta/callback` as a valid OAuth redirect address.
+2. Under Webhooks, choose **Page**, enter `https://<domain>/api/meta/webhook` and the verify token, and subscribe to `leadgen`.
+3. For Facebook Login for Business, save a configuration with the permissions in `SCOPES` and set `META_CONFIG_ID`.
+4. Until Meta approves the app, only people with a role in it can connect.
+
+A Meta app has one webhook address for Pages, so develop and production need an app each.
+
 ## Test accounts
 
 `SEED_PASSWORD=<your choice> npm run seed-dev` makes one account per role in the develop database (`admin@example.com`, `trial@example.com` and so on, listed in `server/seed.ts`), or resets them. It refuses to run against production. This repository is public, so keep the password out of it.

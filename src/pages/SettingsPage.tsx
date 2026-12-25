@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Invite } from '@/components/Invite';
+import { MetaAds } from '@/components/MetaAds';
 import Plans from '@/components/Plans';
 import { PasswordInput } from '@/components/PasswordInput';
 import { ReminderSettings } from '@/components/Reminder';
@@ -38,6 +39,7 @@ export default function SettingsPage() {
       <Section id="reminder" title="Reminders"><ReminderSettings /></Section>
       <Section id="plan" title="Plan"><Plans /></Section>
       <Section id="invite" title="Invite another business"><Invite /></Section>
+      <Section id="ads" title="Instagram and Facebook ads"><MetaAds /></Section>
       <Section id="sheet" title="Google Sheet"><GoogleSheet account={account} /></Section>
       <Section id="password" title="Password"><Password /></Section>
       <Section id="data" title="Your data"><YourData /></Section>

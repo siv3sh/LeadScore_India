@@ -1,0 +1,70 @@
+import { useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Notice } from '@/components/ui';
+import { api, errorText } from '@/lib/api';
+import { relativeDay } from '@/lib/display';
+import type { MetaView } from '@/types';
+
+const AFTER: Record<string, { tone: 'error' | 'success'; text: string }> = {
+  connected: { tone: 'success', text: 'Connected. New leads from your ads will join your list by themselves.' },
+  none: { tone: 'error', text: 'No Page was connected. Try again and tick the Page your ads use. You need permission to run ads on it.' },
+  cancelled: { tone: 'error', text: 'Facebook was closed before it finished, so nothing was connected.' },
+  failed: { tone: 'error', text: 'Facebook did not finish connecting. Please try again.' },
+};
+
+export function MetaAds() {
+  const after = AFTER[useSearchParams()[0].get('meta') ?? ''];
+  const [meta, setMeta] = useState<MetaView | null>(null);
+  const [disconnected, setDisconnected] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    api<MetaView>('/meta').then(setMeta).catch((err) => setError(errorText(err)));
+  }, []);
+
+  async function disconnect() {
+    setError(null);
+    try {
+      setMeta(await api<MetaView>('/meta', { method: 'DELETE' }));
+      setDisconnected(true);
+    } catch (err) {
+      setError(errorText(err));
+    }
+  }
+
+  return (
+    <div className="space-y-3">
+      {error && <Notice tone="error">{error}</Notice>}
+      {after && !disconnected && <Notice tone={after.tone}>{after.text}</Notice>}
+      {meta && meta.pages.length === 0 && (
+        <p>
+          {meta.available
+            ? 'If your ads use a Meta lead form, connect your Page once. Each new lead joins your list by itself, ready to call.'
+            : 'Automatic leads from Meta ads are coming soon. Until then, create your enquiry form and use its link in your ad.'}
+        </p>
+      )}
+      {meta?.pages.map((page) => (
+        <div key={page.id}>
+          <p>
+            <span className="font-medium">{page.name}</span> is connected.{' '}
+            {page.lastLeadAt ? `Last lead ${relativeDay(page.lastLeadAt)}.` : 'No leads yet.'}
+          </p>
+          {page.error && <div className="mt-2"><Notice tone="error">{page.error}</Notice></div>}
+        </div>
+      ))}
+      {meta && (
+        <div className="flex flex-wrap gap-3">
+          {meta.available ? (
+            // A full page visit, since the next stop is Facebook.
+            <a href="/api/meta/connect" className={meta.pages.length > 0 ? 'btn-secondary' : 'btn-primary'}>
+              {meta.pages.length > 0 ? 'Connect again or add a Page' : 'Connect Facebook and Instagram'}
+            </a>
+          ) : (
+            <Link to="/add" className="btn-secondary">Create an enquiry form</Link>
+          )}
+          {meta.pages.length > 0 && <button onClick={() => void disconnect()} className="btn-secondary">Disconnect</button>}
+        </div>
+      )}
+    </div>
+  );
+}

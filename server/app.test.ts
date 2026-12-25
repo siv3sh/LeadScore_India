@@ -2,7 +2,7 @@
 import { createHmac, createPublicKey, verify } from 'node:crypto';
 import { MongoClient } from 'mongodb';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Account, ImportSummary, LeadView, ResultsView, TodayView } from '../src/types/index.js';
+import type { Account, ImportSummary, LeadView, MetaView, ResultsView, TodayView } from '../src/types/index.js';
 
 const uri = process.env.TEST_MONGODB_URI;
 const DB = 'leadscore_test';
@@ -523,6 +523,114 @@ describe.skipIf(!uri)('API', () => {
     process.env.MONGODB_DB = DB;
     // Over twenty password hashes, which are slow on purpose.
   }, 30_000);
+
+  describe('Meta ads', () => {
+    const secret = 'meta-secret';
+    let lead: () => Response;
+    let calls: string[];
+    beforeEach(() => {
+      Object.assign(process.env, { META_APP_ID: '1', META_APP_SECRET: secret, META_VERIFY_TOKEN: 'verify-me' });
+      calls = [];
+      lead = () => Response.json({
+        platform: 'ig',
+        field_data: [
+          { name: 'full_name', values: ['Asha Nair'] }, { name: 'phone_number', values: ['+919847000001'] },
+          { name: 'email', values: ['a@b.in'] }, { name: 'which_sofa?', values: ['Blue'] },
+        ],
+      });
+      vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+        const { pathname } = new URL(url);
+        calls.push(`${init?.method} ${pathname}`);
+        if (pathname.endsWith('/oauth/access_token')) return Response.json({ access_token: 'user-token' });
+        if (pathname.endsWith('/me/accounts')) return Response.json({ data: [{ id: '55', name: 'Asha Sofas', access_token: 'page-token' }] });
+        if (pathname.endsWith('/subscribed_apps')) return Response.json({ success: true });
+        return lead();
+      });
+    });
+    async function connect(call: Client) {
+      const start = await app.request('/api/meta/connect', { headers: { cookie: await cookieOf(call), host: 'localhost' } });
+      const state = new URL(start.headers.get('location')!).searchParams.get('state')!;
+      const cookie = `${await cookieOf(call)}; ${start.headers.get('set-cookie')!.split(';')[0]}`;
+      const back = (query: string) => app.request(`/api/meta/callback?${query}`, { headers: { cookie, host: 'localhost' } });
+      return { state, back };
+    }
+    const cookies = new Map<Client, string>();
+    async function cookieOf(call: Client) {
+      if (!cookies.has(call)) {
+        const res = await app.request('/api/auth/login', {
+          method: 'POST', body: JSON.stringify({ email: (await call<Account>('GET', '/me')).data.email, password: 'long-enough-1' }),
+        });
+        cookies.set(call, res.headers.get('set-cookie')!.split(';')[0]);
+      }
+      return cookies.get(call)!;
+    }
+    async function connected(call: Client) {
+      const { state, back } = await connect(call);
+      expect((await back(`code=x&state=${state}`)).headers.get('location')).toBe('/settings?meta=connected#ads');
+    }
+    const deliver = (id: string, signWith = secret, page = '55') => {
+      const body = JSON.stringify({ object: 'page', entry: [{ changes: [{ field: 'leadgen', value: { leadgen_id: id, page_id: page } }] }] });
+      return browser()('POST', '/meta/webhook', body, { 'x-hub-signature-256': `sha256=${createHmac('sha256', signWith).update(body).digest('hex')}` });
+    };
+    const page = async (call: Client) => (await call<MetaView>('GET', '/meta')).data.pages[0];
+
+    it('adds each ad lead once, with its answers, to the right business', async () => {
+      const [call, other] = [await signedUp(), await signedUp('b@shop.in')];
+      await connected(call);
+      expect(JSON.stringify(await db().collection('metaPages').findOne({}))).not.toContain('page-token');
+      expect((await deliver('901')).status).toBe(200);
+      const [person] = (await today(call)).people;
+      expect(person).toMatchObject({ name: 'Asha Nair', source: 'ig', note: 'Which sofa?: Blue' });
+      await call('POST', `/people/${person.id}/outcome`, { type: 'not_interested' });
+      expect((await deliver('901')).status).toBe(200);
+      expect((await today(call)).people).toEqual([]);
+      expect((await today(other)).empty).toBe(true);
+      expect((await deliver('902', secret, '77')).status).toBe(200);
+    });
+    it('refuses forged leads and logins', async () => {
+      const call = await signedUp();
+      const { back } = await connect(call);
+      expect((await back('code=x&state=wrong')).headers.get('location')).toContain('meta=failed');
+      expect((await call<MetaView>('GET', '/meta')).data.pages).toEqual([]);
+      const again = await connect(call);
+      expect((await again.back(`error=access_denied&state=${again.state}`)).headers.get('location')).toContain('meta=cancelled');
+      expect((await deliver('901', 'wrong')).status).toBe(401);
+      expect((await browser()('GET', '/meta/webhook?hub.mode=subscribe&hub.verify_token=verify-me&hub.challenge=42')).data).toBe(42);
+      expect((await browser()('GET', '/meta/webhook?hub.mode=subscribe&hub.verify_token=nope&hub.challenge=42')).status).toBe(403);
+      delete process.env.META_APP_SECRET;
+      expect((await deliver('901', '')).status).toBe(401);
+      expect((await call<MetaView>('GET', '/meta')).data.available).toBe(false);
+    });
+    it('asks Meta to try again after a hiccup, and explains lasting problems', async () => {
+      const call = await signedUp();
+      await connected(call);
+      const working = lead;
+      lead = () => new Response('{}', { status: 503 });
+      expect((await deliver('901')).status).toBe(500);
+      lead = working;
+      expect((await deliver('901')).status).toBe(200);
+      expect((await today(call)).people).toHaveLength(1);
+      lead = () => Response.json({ error: { code: 190, message: 'expired' } }, { status: 400 });
+      expect((await deliver('902')).status).toBe(200);
+      expect((await page(call)).error).toContain('Connect again');
+      lead = () => Response.json({ field_data: [{ name: 'full_name', values: ['No Phone'] }] });
+      await deliver('903');
+      expect((await page(call)).error).toContain('phone number');
+      lead = () => Response.json({ field_data: [{ name: 'phone_number', values: ['9847000009'] }] });
+      await db().collection('users').updateOne({}, { $set: { trialEndsAt: new Date(0) } });
+      await deliver('904');
+      expect((await page(call)).error).toContain('waiting in Meta');
+    });
+    it('forgets the Page on disconnect and when the account is deleted', async () => {
+      const call = await signedUp();
+      await connected(call);
+      expect((await call<MetaView>('DELETE', '/meta')).data.pages).toEqual([]);
+      expect(calls.at(-1)).toMatch(/^DELETE .*\/55\/subscribed_apps$/);
+      await connected(call);
+      await call('POST', '/me/delete', { password: 'long-enough-1' });
+      expect(await db().collection('metaPages').countDocuments()).toBe(0);
+    });
+  });
 
   describe('payments', () => {
     const secret = 'hook';

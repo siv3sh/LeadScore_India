@@ -12,6 +12,7 @@ import { describeForm, setForm, submitForm } from './enquiry.js';
 import { findInviter, getInvite } from './invite.js';
 import { email, givenPassword, newPassword, objectId, text, UserError } from './input.js';
 import * as people from './leads.js';
+import * as meta from './meta.js';
 import { usedThisMonth } from './plan.js';
 import * as push from './push.js';
 import { connectSheet, downloadSheet, syncSheet } from './sheets.js';
@@ -77,6 +78,15 @@ app.notFound((c) => c.json({ error: 'Not found' }, 404));
 app.post('/billing/webhook', async (c) => {
   const { status } = await handleWebhook(await c.req.text(), c.req.header('x-razorpay-signature') ?? '');
   return c.json({}, status);
+});
+
+app.get('/meta/webhook', (c) => {
+  const challenge = meta.answerChallenge(c.req.query());
+  return challenge === null ? c.text('', 403) : c.text(challenge);
+});
+app.post('/meta/webhook', async (c) => {
+  const signature = c.req.header('x-hub-signature-256') ?? '';
+  return c.json({}, await meta.handleMetaWebhook(await c.req.text(), signature));
 });
 
 // Other websites must not be able to act with a signed-in person's cookie.
@@ -198,6 +208,7 @@ app.post('/me/delete', async (c) => {
   const body = await readBody(c);
   await auth.limitAttempts(`password:${c.var.user._id.toHexString()}`, 10, 15);
   await auth.deleteAccount(c.var.user, givenPassword(body.password));
+  await meta.disconnectPages(c.var.user._id);
   deleteCookie(c, COOKIE, { path: '/' });
   return c.json({});
 });
@@ -369,6 +380,43 @@ app.post('/sheet/sync', async (c) => c.json(await syncSheet(c.var.user)));
 app.delete('/sheet', async (c) => {
   await (await users()).updateOne({ _id: c.var.user._id }, { $set: { sheet: null } });
   return c.json({});
+});
+
+const META_STATE = 'leadscore_meta_state';
+
+/** The same address both times, as Facebook compares them. It must also be listed in the Meta app. */
+function metaRedirect(c: Context): string {
+  const host = c.req.header('x-forwarded-host') ?? c.req.header('host');
+  return `${process.env.NODE_ENV === 'production' ? 'https' : 'http'}://${host}/api/meta/callback`;
+}
+
+app.get('/meta', async (c) => c.json(await meta.getMeta(c.var.user)));
+app.delete('/meta', async (c) => {
+  await meta.disconnectPages(c.var.user._id);
+  return c.json(await meta.getMeta(c.var.user));
+});
+app.get('/meta/connect', (c) => {
+  const state = meta.newState();
+  const url = meta.loginUrl(metaRedirect(c), state);
+  setCookie(c, META_STATE, state, {
+    path: '/api/meta', httpOnly: true, sameSite: 'Lax', secure: process.env.NODE_ENV === 'production', maxAge: 600,
+  });
+  return c.redirect(url);
+});
+app.get('/meta/callback', async (c) => {
+  const expected = getCookie(c, META_STATE);
+  deleteCookie(c, META_STATE, { path: '/api/meta' });
+  const finish = (result: string) => c.redirect(`/settings?meta=${result}#ads`);
+  // Without this check, someone could be tricked into connecting another person's Page.
+  if (!expected || c.req.query('state') !== expected) return finish('failed');
+  const code = c.req.query('code');
+  if (!code) return finish('cancelled');
+  try {
+    return finish((await meta.connectPages(c.var.user, code, metaRedirect(c))) > 0 ? 'connected' : 'none');
+  } catch (err) {
+    console.error('Meta not connected:', String(err));
+    return finish('failed');
+  }
 });
 
 app.post('/billing/order', async (c) => c.json(await createOrder(c.var.user, text((await readBody(c)).plan, 20))));

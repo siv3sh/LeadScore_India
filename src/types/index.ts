@@ -84,6 +84,13 @@ export interface ResultsView {
   sources: { source: string; total: number; bought: number }[];
 }
 
+/** Facebook Pages whose ad leads arrive by themselves. */
+export interface MetaView {
+  /** False until the app's Meta keys are set. */
+  available: boolean;
+  pages: { id: string; name: string; error: string | null; lastLeadAt: string | null }[];
+}
+
 export interface AdminAction {
   id: string;
   adminEmail: string;
