@@ -830,7 +830,7 @@ describe.skipIf(!uri)('API', () => {
   describe('Meta ads', () => {
     const secret = 'meta-secret';
     const asha = { id: '55', name: 'Asha Sofas', access_token: 'page-token' };
-    const allowed = ['leads_retrieval', 'pages_manage_metadata', 'pages_show_list', 'pages_read_engagement', 'ads_management'];
+    const allowed = ['leads_retrieval', 'pages_manage_metadata', 'pages_show_list', 'pages_read_engagement'];
     let lead: () => Response;
     let subscribe: () => Response;
     let listed: object[];
@@ -905,7 +905,7 @@ describe.skipIf(!uri)('API', () => {
     it('finds a ticked Page that Facebook leaves out of its list', async () => {
       const call = await signedUp();
       listed = [];
-      granted = { scopes: allowed, granular_scopes: [{ scope: 'pages_show_list', target_ids: ['55'] }, { scope: 'ads_management', target_ids: ['act99', '55'] }] };
+      granted = { scopes: allowed, granular_scopes: [{ scope: 'pages_show_list', target_ids: ['55'] }, { scope: 'leads_retrieval', target_ids: ['act99', '55'] }] };
       await connected(call);
       expect(await page(call)).toMatchObject({ id: '55', name: 'Asha Sofas' });
     });

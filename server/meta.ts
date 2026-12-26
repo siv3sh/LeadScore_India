@@ -9,7 +9,7 @@ import { announceEnquiry } from './mail.js';
 const VERSION = 'v27.0';
 const GRAPH = `https://graph.facebook.com/${VERSION}`;
 /** What Meta's lead webhook guide asks for. */
-const SCOPES = 'leads_retrieval,pages_manage_metadata,pages_show_list,pages_read_engagement,ads_management';
+const SCOPES = 'leads_retrieval,pages_manage_metadata,pages_show_list,pages_read_engagement';
 const DAY_MS = 86400000;
 
 function keys(): { id: string; secret: string } | null {
@@ -110,7 +110,7 @@ async function sharedPages(userToken: string): Promise<{ pages: FacebookPage[]; 
   // Facebook leaves some Pages owned by a business account out of that list, but still names what was ticked.
   const ticked = [...new Set((granted.granular_scopes ?? []).flatMap((scope) => scope.target_ids ?? []))];
   const found = await Promise.allSettled(
-    // The ids also cover ad accounts, which simply fail here.
+    // The ids can also name a business, which simply fails here.
     ticked.slice(0, 100).map((target) => graph<FacebookPage>(target, { fields: 'id,name,access_token', access_token: userToken }))
   );
   return { pages: found.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : [])), missing };
