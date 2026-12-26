@@ -834,13 +834,13 @@ describe.skipIf(!uri)('API', () => {
     let lead: () => Response;
     let subscribe: () => Response;
     let listed: object[];
-    let granted: { scopes: string[]; granular_scopes?: object[] };
+    let granted: { user_id?: string; scopes: string[]; granular_scopes?: object[] };
     let calls: string[];
     beforeEach(() => {
       Object.assign(process.env, { META_APP_ID: '1', META_APP_SECRET: secret, META_VERIFY_TOKEN: 'verify-me' });
       calls = [];
       listed = [asha];
-      granted = { scopes: allowed };
+      granted = { user_id: '700', scopes: allowed };
       subscribe = () => Response.json({ success: true });
       lead = () => Response.json({
         platform: 'ig',
@@ -957,6 +957,31 @@ describe.skipIf(!uri)('API', () => {
       await db().collection('users').updateOne({}, { $set: { trialEndsAt: new Date(0) } });
       await deliver('904');
       expect((await page(call)).error).toContain('waiting in Meta');
+    });
+    it('says so when LeadScore is removed on Facebook', async () => {
+      const call = await signedUp();
+      const removed = (userId: string, issuedAt: number, signWith = secret) => {
+        const payload = Buffer.from(JSON.stringify({ algorithm: 'HMAC-SHA256', user_id: userId, issued_at: issuedAt })).toString('base64url');
+        const signature = createHmac('sha256', signWith).update(payload).digest('base64url');
+        return app.request('/api/meta/deauthorize', {
+          method: 'POST', body: new URLSearchParams({ signed_request: `${signature}.${payload}` }), headers: { origin: 'https://www.facebook.com' },
+        });
+      };
+      const now = () => Math.floor(Date.now() / 1000);
+      const problem = async () => (await call<TodayView>('GET', '/today')).data.adsProblem;
+      await connected(call);
+      expect((await removed('700', now(), 'wrong')).status).toBe(400);
+      expect((await app.request('/api/meta/deauthorize', { method: 'POST' })).status).toBe(400);
+      expect((await removed('701', now())).status).toBe(200);
+      expect((await removed('700', now() - 60)).status).toBe(200);
+      expect((await page(call)).error).toBeNull();
+      expect(await problem()).toBeNull();
+      expect((await removed('700', now())).status).toBe(200);
+      expect((await page(call)).error).toContain('removed on Facebook');
+      expect(await problem()).toContain('Connect again');
+      expect((await db().collection('metaPages').findOne({}))!.token).toBe('');
+      await connected(call);
+      expect(await problem()).toBeNull();
     });
     it('forgets the Page on disconnect and when the account is deleted', async () => {
       const call = await signedUp();

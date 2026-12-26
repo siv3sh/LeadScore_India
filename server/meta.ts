@@ -96,24 +96,25 @@ interface FacebookPage {
   access_token?: string;
 }
 
-/** The Pages the person ticked, and any permission Facebook held back. */
-async function sharedPages(userToken: string): Promise<{ pages: FacebookPage[]; missing: string[] }> {
+/** The Pages the person ticked, any permission Facebook held back, and who they are to this app. */
+async function sharedPages(userToken: string): Promise<{ pages: FacebookPage[]; missing: string[]; facebookUserId: string }> {
   const { id, secret } = requireKeys();
   const [{ data: listed }, { data: granted }] = await Promise.all([
     graph<{ data: FacebookPage[] }>('me/accounts', { fields: 'id,name,access_token', limit: '100', access_token: userToken }),
-    graph<{ data: { scopes?: string[]; granular_scopes?: { target_ids?: string[] }[] } }>('debug_token', {
+    graph<{ data: { user_id?: string; scopes?: string[]; granular_scopes?: { target_ids?: string[] }[] } }>('debug_token', {
       input_token: userToken, access_token: `${id}|${secret}`,
     }),
   ]);
   const missing = SCOPES.split(',').filter((scope) => !granted.scopes?.includes(scope));
-  if (listed.length > 0) return { pages: listed, missing };
+  const facebookUserId = String(granted.user_id ?? '');
+  if (listed.length > 0) return { pages: listed, missing, facebookUserId };
   // Facebook leaves some Pages owned by a business account out of that list, but still names what was ticked.
   const ticked = [...new Set((granted.granular_scopes ?? []).flatMap((scope) => scope.target_ids ?? []))];
   const found = await Promise.allSettled(
     // The ids can also name a business, which simply fails here.
     ticked.slice(0, 100).map((target) => graph<FacebookPage>(target, { fields: 'id,name,access_token', access_token: userToken }))
   );
-  return { pages: found.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : [])), missing };
+  return { pages: found.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : [])), missing, facebookUserId };
 }
 
 export type ConnectResult = 'connected' | 'none' | 'permissions' | 'refused';
@@ -128,7 +129,7 @@ export async function connectPages(user: UserDoc, code: string, redirectUri: str
   const long = await graph<{ access_token: string }>('oauth/access_token', {
     ...app, grant_type: 'fb_exchange_token', fb_exchange_token: short.access_token,
   });
-  const { pages, missing } = await sharedPages(long.access_token);
+  const { pages, missing, facebookUserId } = await sharedPages(long.access_token);
   const usable = pages.filter((page) => /^\d+$/.test(page.id) && page.access_token);
   const results = await Promise.allSettled(
     usable.map(async (page) => {
@@ -137,7 +138,12 @@ export async function connectPages(user: UserDoc, code: string, redirectUri: str
       // Facebook has just confirmed they run this Page, so it moves here from any earlier account.
       await (await metaPages()).updateOne(
         { _id: page.id },
-        { $set: { userId: user._id, name: page.name.slice(0, 120), token: lock(token, secret), error: null, lastLeadAt: null } },
+        {
+          $set: {
+            userId: user._id, name: page.name.slice(0, 120), token: lock(token, secret),
+            facebookUserId, connectedAt: new Date(), error: null, lastLeadAt: null,
+          },
+        },
         { upsert: true }
       );
     })
@@ -169,6 +175,24 @@ export async function disconnectPages(userId: ObjectId): Promise<void> {
     }
     await collection.deleteOne({ _id: page._id, userId });
   }
+}
+
+/** Facebook calls this when someone removes LeadScore in their own Facebook settings. */
+export async function handleRemovedAccess(signedRequest: string): Promise<200 | 400> {
+  const secret = keys()?.secret;
+  const [signature = '', payload = ''] = signedRequest.split('.');
+  if (!secret || !sameText(signature.replace(/=+$/, ''), createHmac('sha256', secret).update(payload).digest('base64url'))) return 400;
+  const { user_id, issued_at } = JSON.parse(Buffer.from(payload, 'base64url').toString()) as { user_id?: string; issued_at?: number };
+  if (!user_id) return 400;
+  await (await metaPages()).updateMany(
+    {
+      facebookUserId: String(user_id),
+      // This can arrive after they have already connected again. Facebook gives whole seconds.
+      ...(issued_at && { connectedAt: { $lt: new Date((issued_at + 1) * 1000) } }),
+    },
+    { $set: { token: '', error: 'LeadScore was removed on Facebook, so new leads have stopped. Connect again to get them.' } }
+  );
+  return 200;
 }
 
 // --- Leads arriving ---

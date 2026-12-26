@@ -77,6 +77,8 @@ export interface TodayView {
   moreReady: number;
   /** Nobody on the list at all. */
   empty: boolean;
+  /** Why leads from a connected Facebook Page may be missing. */
+  adsProblem: string | null;
 }
 
 export interface ImportSummary {

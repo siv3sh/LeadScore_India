@@ -110,6 +110,11 @@ app.post('/meta/webhook', async (c) => {
   return c.json({}, await meta.handleMetaWebhook(await c.req.text(), signature));
 });
 
+app.post('/meta/deauthorize', async (c) => {
+  const signed = new URLSearchParams(await c.req.text()).get('signed_request') ?? '';
+  return c.json({}, await meta.handleRemovedAccess(signed));
+});
+
 // Other websites must not be able to act with a signed-in person's cookie.
 app.use(async (c, next) => {
   const origin = c.req.header('origin');
@@ -291,7 +296,8 @@ app.post('/me/delete', async (c) => {
 
 app.get('/today', async (c) => {
   const extra = Math.min(200, Math.max(0, Math.trunc(Number(c.req.query('extra'))) || 0));
-  return c.json(await people.getToday(c.var.user, extra));
+  const [today, ads] = await Promise.all([people.getToday(c.var.user, extra), meta.getMeta(c.var.user)]);
+  return c.json({ ...today, adsProblem: ads.pages.find((page) => page.error)?.error ?? null });
 });
 
 app.put('/form', async (c) => c.json({ formCode: await setForm(c.var.user, (await readBody(c)).on === true) }));

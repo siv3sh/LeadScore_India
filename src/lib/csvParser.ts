@@ -345,9 +345,17 @@ export interface ColumnMapping {
 /** Columns Meta and Google Ads add about the advert, whose names are not the customer's. */
 const ADVERT_COLUMN = /^(ad|adset|ad_set|ad_group|campaign|form|page|asset_group)_(id|name)$/;
 
+/** Headings people write by hand. Matched whole, since "place" also sits inside "order placed". */
+const HANDWRITTEN: [RegExp, string][] = [
+  [/^(place|area|native_place)$/, 'city'],
+  [/^((lead|came|heard|enquiry)_from|from_where|how_they_found_us)$/, 'source'],
+  [/^(dt|(dt|date)_of_(enquiry|inquiry|lead)|(enquiry|inquiry|lead)_dt)$/, 'enquiry_date'],
+];
+
 /** `rows` let the phone column be found by its contents when no header names it. */
 export function guessColumnMapping(headers: string[], rows: string[][] = []): ColumnMapping {
-  const keys = headers.map((h) => h.toLowerCase().trim().replace(/[^a-z0-9]+/g, '_').replace(ADVERT_COLUMN, ''));
+  const keys = headers.map((h) => h.toLowerCase().trim().replace(/[^a-z0-9]+/g, '_').replace(ADVERT_COLUMN, ''))
+    .map((key) => HANDWRITTEN.find(([heading]) => heading.test(key))?.[1] ?? key);
 
   // Strictest match first, and candidates in priority order within each pass, so
   // "order_value" beats "discount_amount" wherever the columns happen to sit.

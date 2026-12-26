@@ -50,7 +50,8 @@ Customers connect their Page in Settings, and `server/meta.ts` adds each new lea
 1. Add `https://<domain>/api/meta/callback` as a valid OAuth redirect address.
 2. Under Webhooks, choose **Page**, enter `https://<domain>/api/meta/webhook` and the verify token, and subscribe to `leadgen`.
 3. For Facebook Login for Business, save a configuration with the permissions in `SCOPES` and set `META_CONFIG_ID`.
-4. Until Meta approves the app, only people with a role in it can connect.
+4. In the same product's settings, enter `https://<domain>/api/meta/deauthorize` as the deauthorize callback, so owners are told when Facebook access is removed.
+5. Until Meta approves the app, only people with a role in it can connect.
 
 A Meta app has one webhook address for Pages, so develop and production need an app each.
 

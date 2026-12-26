@@ -120,6 +120,9 @@ export interface MetaPageDoc {
   name: string;
   /** Encrypted. */
   token: string;
+  /** Who connected it, by the id Facebook gives this app. Missing on Pages connected before this was kept. */
+  facebookUserId?: string;
+  connectedAt?: Date;
   error: string | null;
   lastLeadAt: Date | null;
 }
@@ -235,6 +238,7 @@ async function createIndexes() {
     (await resetTokens()).createIndex({ expiresAt: 1 }, expire),
     (await attempts()).createIndex({ expiresAt: 1 }, expire),
     (await metaPages()).createIndex({ userId: 1 }),
+    (await metaPages()).createIndex({ facebookUserId: 1 }),
     (await metaLeads()).createIndex({ expiresAt: 1 }, expire),
     (await costs()).createIndex({ userId: 1, month: 1, source: 1 }, { unique: true }),
     (await adminActions()).createIndex({ createdAt: -1 }),

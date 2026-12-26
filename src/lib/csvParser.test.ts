@@ -577,3 +577,15 @@ describe('lists downloaded from ads', () => {
     expect(lead.created_at).toContain('2026-12-20');
   });
 });
+
+describe('headings written by hand', () => {
+  it('are understood', () => {
+    expect(guessColumnMapping(['Sl No', 'Customer', 'Mobile No.', 'Place', 'Lead from', 'Dt of enquiry', 'Remarks'])).toMatchObject({
+      name: 'Customer', phone: 'Mobile No.', city: 'Place', source: 'Lead from', created_at: 'Dt of enquiry', note: 'Remarks',
+    });
+  });
+  it('do not claim other columns', () => {
+    expect(guessColumnMapping(['Name', 'Phone', 'Order placed', 'City', 'Place']).city).toBe('City');
+    expect(guessColumnMapping(['Name', 'Phone', 'Order placed']).city).toBeUndefined();
+  });
+});

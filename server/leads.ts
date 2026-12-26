@@ -458,7 +458,7 @@ export async function removeDemoLeads(user: UserDoc): Promise<void> {
 
 // --- The daily list ----------------------------------------------------------
 
-export async function getToday(user: UserDoc, extra: number): Promise<TodayView> {
+export async function getToday(user: UserDoc, extra: number): Promise<Omit<TodayView, 'adsProblem'>> {
   const today = startOfToday();
   // Once a day, so yesterday's results count and the order stays put while people work.
   if (!user.rankedAt || user.rankedAt < today) await rankLeads(user._id);

@@ -177,7 +177,7 @@ export default function TodayPage() {
   const skip = (lead: LeadView) =>
     setView((v) => v && { ...v, people: [...v.people.filter((p) => p.id !== lead.id), lead] });
 
-  if (view.empty) return <FirstRun name={account.businessName} onSample={() => load(extra)} />;
+  if (view.empty) return <FirstRun name={account.businessName} adsProblem={view.adsProblem} onSample={() => load(extra)} />;
 
   const sample = view.people.some((lead) => lead.demo);
   // The one being asked about has just been contacted.
@@ -199,6 +199,7 @@ export default function TodayPage() {
       <div className="relative -mt-5 px-3 sm:px-8 lg:grid lg:max-w-6xl lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-7">
       <div className="space-y-4">
         {error && <Notice tone="error">{error}</Notice>}
+        <AdsProblem text={view.adsProblem} />
         {sample && (
           <Notice tone="info">
             These are sample people, so nothing is sent.{' '}
@@ -279,6 +280,15 @@ function isToday(iso: string | null): boolean {
   return iso !== null && new Date(iso).toDateString() === new Date().toDateString();
 }
 
+function AdsProblem({ text }: { text: string | null }) {
+  if (!text) return null;
+  return (
+    <Notice tone="error">
+      {text} <Link to="/settings#ads" className="font-semibold underline underline-offset-4">Open ad settings</Link>
+    </Notice>
+  );
+}
+
 function LoadError({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
     <div className="space-y-4">
@@ -315,7 +325,7 @@ function AllDone({ view, onMore }: { view: TodayView; onMore: () => void }) {
   );
 }
 
-function FirstRun({ name, onSample }: { name: string; onSample: () => Promise<void> }) {
+function FirstRun({ name, adsProblem, onSample }: { name: string; adsProblem: string | null; onSample: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -337,6 +347,7 @@ function FirstRun({ name, onSample }: { name: string; onSample: () => Promise<vo
       </Morning>
       <div className="relative -mt-5 px-3 sm:px-8 max-w-3xl">
       {error && <div className="mb-4"><Notice tone="error">{error}</Notice></div>}
+      {adsProblem && <div className="mb-4"><AdsProblem text={adsProblem} /></div>}
       <AddChoices />
       <button onClick={() => void addSample()} disabled={busy} className="btn-secondary mt-5 min-h-14 w-full">
         {busy ? 'Adding…' : 'Just show me with sample people'}

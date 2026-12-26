@@ -48,7 +48,7 @@ export function MetaAds() {
       {meta?.pages.map((page) => (
         <div key={page.id}>
           <p>
-            <span className="font-medium">{page.name}</span> is connected.{' '}
+            <span className="font-medium">{page.name}</span>{page.error ? '.' : ' is connected.'}{' '}
             {page.lastLeadAt ? `Last lead ${relativeDay(page.lastLeadAt)}.` : 'No leads yet.'}
           </p>
           {page.error && <div className="mt-2"><Notice tone="error">{page.error}</Notice></div>}
