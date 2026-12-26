@@ -26,6 +26,8 @@ export interface Account {
   sheet: { url: string; syncedAt: string | null; error: string | null } | null;
   /** The end of this business's enquiry form link, while the form is on. */
   formCode: string | null;
+  /** False until Meta lets customers connect their Pages. */
+  adsReady: boolean;
 }
 
 export type LeadState = 'ready' | 'waiting' | 'done';

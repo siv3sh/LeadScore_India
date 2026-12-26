@@ -50,6 +50,7 @@ function toAccount(user: UserDoc): Account {
       error: user.sheet.error,
     },
     formCode: user.formCode ?? null,
+    adsReady: meta.metaReady(),
   };
 }
 

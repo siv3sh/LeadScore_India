@@ -44,7 +44,14 @@ export default function SettingsPage() {
       <Section id="reminder" title="Reminders"><ReminderSettings />{account.morningMail !== null && <MorningEmail account={account} />}</Section>
       <Section id="plan" title="Plan" now={PLANS.find(({ id }) => id === account.plan)?.name}><Plans /></Section>
       <Section id="invite" title="Invite another business"><Invite /></Section>
-      <Section id="ads" title="Instagram and Facebook ads"><MetaAds /></Section>
+      {account.adsReady ? (
+        <Section id="ads" title="Instagram and Facebook ads"><MetaAds /></Section>
+      ) : (
+        <div id="ads" className="flex min-h-14 flex-wrap items-center justify-between gap-x-3 border-b border-line bg-page px-5 py-3 text-slate-600">
+          <h2 className="text-lg font-semibold">Instagram and Facebook ads</h2>
+          <span className="text-base">Coming soon</span>
+        </div>
+      )}
       <Section id="sheet" title="Google Sheet" now={account.sheet ? 'Connected' : undefined}><GoogleSheet account={account} /></Section>
       <Section id="password" title="Password">
         {account.hasPassword ? <Password /> : <p>You sign in with Google. To use a password as well, sign out and choose “Forgot your password?”.</p>}

@@ -919,6 +919,7 @@ describe.skipIf(!uri)('API', () => {
       delete process.env.META_APP_SECRET;
       expect((await deliver('901', '')).status).toBe(401);
       expect((await call<MetaView>('GET', '/meta')).data.available).toBe(false);
+      expect((await call<Account>('GET', '/me')).data.adsReady).toBe(false);
     });
     it('asks Meta to try again after a hiccup, and explains lasting problems', async () => {
       const call = await signedUp();
