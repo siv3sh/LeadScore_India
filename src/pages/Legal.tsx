@@ -10,23 +10,23 @@ const LAST_UPDATED = '17 September 2026';
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="mt-7">
-      <h2 className="text-sm font-bold text-slate-900 mb-2">{title}</h2>
-      <div className="text-sm text-slate-600 leading-relaxed space-y-3">{children}</div>
+      <h2 className="text-xl font-bold text-ink mb-2">{title}</h2>
+      <div className="text-base text-slate-700 leading-relaxed space-y-3">{children}</div>
     </section>
   );
 }
 
 function LegalPage({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="min-h-screen bg-slate-50">
-      <header className="bg-white border-b border-slate-200">
+    <div className="min-h-screen bg-page">
+      <header className="bg-white border-b border-line">
         <div className="max-w-3xl mx-auto px-5 h-16 flex items-center justify-between">
           <Link to="/" className="min-w-0">
             <BrandLogo size={32} />
           </Link>
           <Link
             to="/"
-            className="text-xs text-slate-500 hover:text-slate-800 flex items-center gap-1.5 shrink-0"
+            className="text-base text-slate-700 hover:text-slate-800 flex items-center gap-1.5 shrink-0"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             Back
@@ -35,8 +35,8 @@ function LegalPage({ title, children }: { title: string; children: ReactNode }) 
       </header>
 
       <main className="max-w-3xl mx-auto px-5 py-10">
-        <h1 className="text-2xl font-bold text-slate-900 tracking-tight">{title}</h1>
-        <p className="text-xs text-slate-400 mt-1.5">Last updated {LAST_UPDATED}</p>
+        <h1 className="text-2xl font-bold text-ink tracking-tight">{title}</h1>
+        <p className="text-base text-slate-700 mt-1.5">Last updated {LAST_UPDATED}</p>
 
         {/* Publishing a placeholder address is worse than looking unfinished,
             so this stays visible until the real details are filled in. */}
@@ -60,9 +60,9 @@ function LegalPage({ title, children }: { title: string; children: ReactNode }) 
 
 export function LegalFooter() {
   return (
-    <footer className="mt-12 pt-5 border-t border-slate-200 flex flex-wrap gap-x-5 gap-y-2">
+    <footer className="mt-12 pt-5 border-t border-line flex flex-wrap gap-x-5 gap-y-2">
       {LEGAL_LINKS.map((link) => (
-        <Link key={link.to} to={link.to} className="text-xs text-slate-500 hover:text-slate-800">
+        <Link key={link.to} to={link.to} className="text-base text-slate-700 hover:text-slate-800">
           {link.label}
         </Link>
       ))}
@@ -363,10 +363,10 @@ export function ContactPage() {
 
       <div className="mt-5 space-y-3">
         {rows.map((row) => (
-          <div key={row.label} className="flex items-start gap-3 bg-white border border-slate-200 rounded-lg px-4 py-3">
+          <div key={row.label} className="flex items-start gap-3 bg-white border border-line rounded-lg px-4 py-3">
             <row.icon className="w-4 h-4 text-slate-400 mt-0.5 shrink-0" />
             <div className="min-w-0">
-              <p className="text-xs text-slate-500">{row.label}</p>
+              <p className="text-base text-slate-700">{row.label}</p>
               <p className="text-sm text-slate-800 break-words">{row.value}</p>
             </div>
           </div>

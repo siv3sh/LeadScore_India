@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  AlertCircle,
   Loader2,
   RefreshCw,
   Search,
   SlidersHorizontal,
 } from 'lucide-react';
 import { Select } from '@/components/Select';
-import { useAuth } from '@/lib/auth';
+import { Morning } from '@/components/Shop';
+import { Avatar, Notice } from '@/components/ui';
 import BrandLogo from '@/components/BrandLogo';
 import {
   buildAdminStats,
@@ -28,7 +28,6 @@ function formatDate(value: string | null): string {
 }
 
 export default function AdminPage() {
-  const { account } = useAuth();
   const [rows, setRows] = useState<AdminUserRow[]>([]);
   const [actions, setActions] = useState<AdminAction[]>([]);
   const [loading, setLoading] = useState(true);
@@ -64,83 +63,67 @@ export default function AdminPage() {
   const stats = buildAdminStats(rows);
   const customerCount = stats.totalAccounts;
 
-  const summaryCards = [
-    { label: 'Accounts', value: stats.totalAccounts.toLocaleString('en-IN') },
-    { label: 'On a paid plan', value: stats.paidAccounts.toLocaleString('en-IN') },
-    { label: 'Manual grants', value: stats.manualGrants.toLocaleString('en-IN') },
-    { label: 'Expired trials', value: stats.expiredTrials.toLocaleString('en-IN') },
-    { label: 'Leads this month', value: stats.leadsThisMonth.toLocaleString('en-IN') },
+  const summary = [
+    { label: 'Accounts', value: stats.totalAccounts },
+    { label: 'Plans given by hand', value: stats.manualGrants },
+    { label: 'Expired trials', value: stats.expiredTrials },
+    { label: 'Leads this month', value: stats.leadsThisMonth },
   ];
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <header className="bg-white border-b border-slate-200 sticky top-0 z-30">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6">
-          <div className="flex items-center justify-between h-16 gap-4">
-            <div className="flex items-center gap-3 min-w-0">
-              <BrandLogo size={36} showWordmark={false} />
-              <div className="min-w-0">
-                <h1 className="text-sm font-bold text-slate-900 leading-tight truncate">
-                  Administrator
-                </h1>
-                <p className="text-sm text-slate-600 leading-tight truncate">
-                  {account?.email}
-                </p>
+    <div className="min-h-dvh pb-10">
+      <header>
+        {/* LeadScore's own shop: every account is outside, and those on a paid plan are in colour. */}
+        <Morning
+          name="LeadScore" done={stats.paidAccounts} goal={stats.totalAccounts} className="h-[17.5rem] sm:h-72"
+          shopClass="inset-x-3 h-[140px] sm:h-[190px] lg:right-[max(1.25rem,calc(50vw-36rem))]"
+        >
+          <div className="mx-auto max-w-6xl px-4 pt-4 sm:px-5">
+            <div className="flex items-center justify-between gap-3 [&_:focus-visible]:outline-white">
+              <BrandLogo size={32} variant="onDark" />
+              <div className="flex items-center gap-2 font-semibold">
+                <button onClick={() => void load()} disabled={loading} aria-label="Refresh" className="grid h-11 w-11 place-items-center rounded-full bg-white/15 hover:bg-white/25">
+                  <RefreshCw className={`h-5 w-5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+                </button>
+                <Link to="/" className="inline-flex min-h-11 items-center rounded-full bg-white/15 px-4 hover:bg-white/25">Back to app</Link>
               </div>
             </div>
-
-            <div className="flex items-center gap-2 shrink-0">
-              <button onClick={() => void load()} disabled={loading} aria-label="Refresh" className="btn-header">
-                <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-                <span className="hidden sm:inline">Refresh</span>
-              </button>
-              <Link to="/" className="btn-header">Back to app</Link>
-            </div>
+            <h1 className="page-title mt-4 max-w-[13ch] sm:max-w-[16ch]">
+              {loading && rows.length === 0 ? 'Accounts' : `${stats.paidAccounts} of ${stats.totalAccounts} accounts on a paid plan`}
+            </h1>
           </div>
-        </div>
+        </Morning>
       </header>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
-        {error && (
-          <div className="mb-5 flex items-start gap-2 text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-4 py-3">
-            <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
+      <div className="relative -mt-5 mx-auto max-w-6xl px-3 sm:px-5">
+        {error && <div className="mb-4"><Notice tone="error">{error}</Notice></div>}
 
-        <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-4">
-          {summaryCards.map((card) => (
-            <div key={card.label} className="card p-4">
-              <p className="text-sm text-slate-500">{card.label}</p>
-              <p className="text-2xl font-bold text-slate-900 tracking-tight">{card.value}</p>
+        <dl className="card mb-5 grid grid-cols-2 gap-x-4 gap-y-5 p-5 sm:p-6 lg:grid-cols-4">
+          {summary.map(({ label, value }) => (
+            <div key={label} className="flex flex-col-reverse">
+              <dt className="text-slate-700">{label}</dt>
+              <dd className="text-3xl font-bold tracking-tight">{value.toLocaleString('en-IN')}</dd>
             </div>
           ))}
-        </div>
-
-        <div className="card p-4 mb-6">
-          <p className="text-sm text-slate-500 mb-2">Accounts by plan</p>
-          <div className="flex flex-wrap gap-2">
+          <div className="col-span-full flex flex-wrap gap-2 border-t border-line pt-4">
             {stats.byPlan.map((entry) => (
-              <span
-                key={entry.plan}
-                className="text-xs text-slate-700 bg-slate-100 rounded-md px-2.5 py-1"
-              >
-                {entry.label}: <span className="font-semibold">{entry.count}</span>
+              <span key={entry.plan} className="rounded-full bg-page px-3 py-1 text-base">
+                {entry.label} <span className="font-bold">{entry.count}</span>
               </span>
             ))}
           </div>
-        </div>
+        </dl>
 
         <div className="flex flex-col sm:flex-row gap-3 mb-4">
           <div className="relative flex-1">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-5 h-5 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search by email"
               aria-label="Search accounts by email"
-              className="input-field pl-9"
+              className="input-field pl-11"
             />
           </div>
           <Select
@@ -156,7 +139,7 @@ export default function AdminPage() {
             </div>
           ) : visible.length === 0 ? (
             <div className="p-10 text-center">
-              <p className="text-sm text-slate-500">
+              <p className="text-slate-700">
                 {customerCount === 0
                   ? 'No customer accounts yet.'
                   : 'No accounts match this search or plan.'}
@@ -167,7 +150,8 @@ export default function AdminPage() {
             <ul className="lg:hidden divide-y divide-line">
               {visible.map((row) => (
                 <li key={row.userId} className="p-4 flex items-start justify-between gap-3">
-                  <div className="min-w-0">
+                  <Avatar name={row.businessName || row.email} />
+                  <div className="min-w-0 flex-1">
                     <p className="font-semibold break-words">{row.businessName || 'No name yet'}</p>
                     <p className="text-base text-slate-700 break-all">{row.email}</p>
                     <p className="text-base text-slate-700">
@@ -184,21 +168,21 @@ export default function AdminPage() {
               ))}
             </ul>
             <div className="hidden lg:block overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="bg-slate-50 text-slate-500">
+              <table className="w-full text-base">
+                <thead className="bg-page text-slate-700">
                   <tr>
-                    <th className="text-left font-medium px-4 py-3">Email</th>
-                    <th className="text-left font-medium px-4 py-3">Brand</th>
-                    <th className="text-left font-medium px-4 py-3">Plan</th>
-                    <th className="text-left font-medium px-4 py-3">Status</th>
-                    <th className="text-left font-medium px-4 py-3">Source</th>
-                    <th className="text-left font-medium px-4 py-3">Expires</th>
-                    <th className="text-left font-medium px-4 py-3">Signed up</th>
-                    <th className="text-right font-medium px-4 py-3">Leads this month</th>
+                    <th className="text-left font-semibold px-4 py-3">Email</th>
+                    <th className="text-left font-semibold px-4 py-3">Business</th>
+                    <th className="text-left font-semibold px-4 py-3">Plan</th>
+                    <th className="text-left font-semibold px-4 py-3">Status</th>
+                    <th className="text-left font-semibold px-4 py-3">How</th>
+                    <th className="text-left font-semibold px-4 py-3">Expires</th>
+                    <th className="text-left font-semibold px-4 py-3">Signed up</th>
+                    <th className="text-right font-semibold px-4 py-3">Leads this month</th>
                     <th className="px-4 py-3" />
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-line">
                   {visible.map((row) => {
                     const overLimit = row.leadsThisMonth > row.leadLimit;
                     const expiry = row.plan === 'free' ? row.trialEndsAt : row.periodEndsAt;
@@ -206,33 +190,33 @@ export default function AdminPage() {
                       <tr key={row.userId} className="hover:bg-slate-50/60">
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-2">
-                            <span className="text-slate-800">{row.email || '—'}</span>
+                            <span className="font-semibold">{row.email || '—'}</span>
                             {row.isAdmin && (
-                              <span className="text-xs font-bold tracking-wide text-blue-700 bg-blue-50 border border-blue-200 rounded-full px-1.5 py-0.5">
-                                ADMIN
+                              <span className="rounded-full bg-blue-50 px-2.5 py-0.5 font-semibold text-blue-700">
+                                Admin
                               </span>
                             )}
                           </div>
                         </td>
-                        <td className="px-4 py-3 text-slate-600">{row.businessName}</td>
-                        <td className="px-4 py-3 text-slate-600 capitalize">{row.plan}</td>
-                        <td className="px-4 py-3 text-slate-600">{row.status}</td>
+                        <td className="px-4 py-3 text-slate-700">{row.businessName}</td>
+                        <td className="px-4 py-3 text-slate-700 capitalize">{row.plan}</td>
+                        <td className="px-4 py-3 text-slate-700">{row.status}</td>
                         <td className="px-4 py-3">
                           {row.planSource === 'manual' ? (
-                            <span className="text-xs font-bold tracking-wide text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-1.5 py-0.5">
-                              MANUAL
+                            <span className="whitespace-nowrap rounded-full bg-amber-100 px-2.5 py-0.5 font-semibold text-amber-900">
+                              By hand
                             </span>
                           ) : (
-                            <span className="text-slate-400 text-xs">
-                              {row.planSource ?? 'signup'}
+                            <span className="text-slate-700">
+                              {row.planSource === 'razorpay' ? 'Paid' : 'Signed up'}
                             </span>
                           )}
                         </td>
-                        <td className="px-4 py-3 text-slate-600">{formatDate(expiry)}</td>
-                        <td className="px-4 py-3 text-slate-600">{formatDate(row.signedUpAt)}</td>
+                        <td className="px-4 py-3 whitespace-nowrap text-slate-700">{formatDate(expiry)}</td>
+                        <td className="px-4 py-3 whitespace-nowrap text-slate-700">{formatDate(row.signedUpAt)}</td>
                         <td
                           className={`px-4 py-3 text-right tabular-nums ${
-                            overLimit ? 'text-amber-700 font-medium' : 'text-slate-600'
+                            overLimit ? 'text-amber-700 font-medium' : 'text-slate-700'
                           }`}
                         >
                           {row.leadsThisMonth.toLocaleString('en-IN')} /{' '}
@@ -240,8 +224,8 @@ export default function AdminPage() {
                         </td>
                         <td className="px-4 py-3 text-right">
                           {!row.isAdmin && (
-                            <button onClick={() => setEditing(row)} className="btn-header">
-                              <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
+                            <button onClick={() => setEditing(row)} className="btn-secondary">
+                              <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
                               Plan
                             </button>
                           )}
@@ -257,29 +241,29 @@ export default function AdminPage() {
         </div>
 
         <div className="card mt-6">
-          <div className="px-4 py-3 border-b border-slate-100">
-            <h2 className="text-sm font-semibold text-slate-800">Recent admin actions</h2>
-            <p className="text-sm text-slate-600 mt-0.5">
+          <div className="px-5 py-4 border-b border-line">
+            <h2 className="text-xl font-bold">Recent admin actions</h2>
+            <p className="text-slate-700 mt-0.5">
               Every manual plan change, with who made it and why. Cannot be edited or deleted.
             </p>
           </div>
           {actions.length === 0 ? (
-            <p className="text-sm text-slate-500 px-4 py-6 text-center">No changes recorded yet.</p>
+            <p className="text-slate-700 px-5 py-6">No changes recorded yet.</p>
           ) : (
-            <ul className="divide-y divide-slate-100">
+            <ul className="divide-y divide-line">
               {actions.map((entry) => (
-                <li key={entry.id} className="px-4 py-3 text-xs">
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-slate-600">
-                    <span className="font-medium text-slate-800">
+                <li key={entry.id} className="px-5 py-3">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-slate-700">
+                    <span className="font-semibold text-ink">
                       {entry.adminEmail}
                     </span>
                     <span>changed</span>
-                    <span className="font-medium text-slate-800">
+                    <span className="font-semibold text-ink">
                       {entry.businessName}
                     </span>
-                    <span className="text-slate-400">{formatDate(entry.createdAt)}</span>
+                    <span className="text-slate-700">{formatDate(entry.createdAt)}</span>
                   </div>
-                  <p className="text-slate-500 mt-1">
+                  <p className="text-slate-700">
                     {entry.oldPlan} to {entry.newPlan}:{' '}
                     {entry.note}
                   </p>

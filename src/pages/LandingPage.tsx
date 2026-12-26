@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { ClipboardPaste, Contact, FileSpreadsheet, Megaphone, QrCode, Table2 } from 'lucide-react';
+import { CalendarCheck, ChevronDown, ClipboardPaste, Contact, FileSpreadsheet, Megaphone, QrCode, Table2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import BrandLogo from '@/components/BrandLogo';
+import { WhenChoices } from '@/components/Later';
 import { OutcomeCard, PersonCard } from '@/components/PersonCard';
 import { Morning } from '@/components/Shop';
+import { Avatar } from '@/components/ui';
 import { api } from '@/lib/api';
 import { canPickContacts } from '@/lib/contacts';
+import { formatINR } from '@/lib/display';
 import { COMPANY, formattedAddress, LEGAL_LINKS } from '@/lib/company';
 import { TRIAL_DAYS } from '@/lib/trial';
 import { PLANS, type LeadView, type SignInOptions } from '@/types';
@@ -71,6 +74,68 @@ function TryIt({ onDone }: { onDone: (done: number) => void }) {
           />
         )}
       </div>
+    </div>
+  );
+}
+
+/** The app's own choice of days, and what the owner sees when the day comes. */
+function TryLater() {
+  const [days, setDays] = useState(0);
+  const date = new Date();
+  date.setDate(date.getDate() + days);
+  return (
+    <div className="card p-5 sm:p-6">
+      <h3 className="text-2xl font-bold">When should Lakshmi come back?</h3>
+      <div className="mt-4"><WhenChoices chosen={days} onPick={setDays} /></div>
+      <div role="status" className="mt-4 min-h-[5.5rem] rounded-2xl bg-page p-4">
+        {days === 0 ? (
+          <p className="text-slate-700">Tap a day.</p>
+        ) : (
+          <>
+            <p className="text-slate-700">On {date.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })} you see</p>
+            <p className="mt-1 flex items-center gap-3 text-lg font-semibold">
+              <Avatar name="Lakshmi Devi" />
+              <span>
+                Lakshmi Devi
+                <span className="flex items-center gap-1.5 text-base font-medium text-blue-700">
+                  <CalendarCheck className="h-4 w-4" aria-hidden="true" />
+                  You chose to follow up today
+                </span>
+              </span>
+            </p>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+const EXAMPLE_COSTS = [
+  { label: 'Google', paid: 8000, bought: 4, total: 25 },
+  { label: 'Instagram', paid: 12000, bought: 2, total: 40 },
+];
+
+/** Made-up numbers, worked out the way Results does. */
+function CostExample() {
+  const most = Math.max(...EXAMPLE_COSTS.map(({ paid, bought }) => paid / bought));
+  return (
+    <div className="card p-5 sm:p-6">
+      <h3 className="text-2xl font-bold">What each buyer cost you</h3>
+      <ul className="mt-5 space-y-6">
+        {EXAMPLE_COSTS.map(({ label, paid, bought, total }) => (
+          <li key={label}>
+            <div className="flex items-baseline justify-between gap-4">
+              <span className="text-lg font-semibold">{label}</span>
+              <span className="text-2xl font-bold">{formatINR(paid / bought)}</span>
+            </div>
+            <div className="mt-1.5 h-3 rounded-full bg-[#E4EAF3]" aria-hidden="true">
+              <div className="h-full rounded-full bg-blue-600" style={{ width: `${(paid / bought / most) * 100}%` }} />
+            </div>
+            <p className="mt-1.5 text-slate-700">{formatINR(paid)} paid, {bought} of {total} bought</p>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-5 text-base text-slate-700">Example numbers.</p>
     </div>
   );
 }
@@ -149,9 +214,9 @@ export default function LandingPage() {
 
         <section className="max-w-6xl mx-auto px-5 py-12 lg:py-20">
           <h2 className="text-3xl sm:text-4xl font-bold tracking-tight">Your enquiries, from anywhere</h2>
-          <ul className="mt-7 grid grid-cols-2 gap-x-5 gap-y-6 sm:flex sm:flex-wrap sm:gap-x-12">
+          <ul className="mt-7 grid grid-cols-2 gap-x-5 gap-y-6 sm:grid-cols-3 lg:flex lg:justify-between">
             {sources.map(({ label, icon: Icon }) => (
-              <li key={label} className="flex items-center gap-3 text-lg font-medium leading-snug">
+              <li key={label} className="flex items-center gap-3 text-lg font-semibold leading-snug lg:max-w-[12rem]">
                 <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-blue-50 text-blue-700"><Icon className="h-6 w-6" aria-hidden="true" /></span>
                 {label}
               </li>
@@ -159,49 +224,86 @@ export default function LandingPage() {
           </ul>
         </section>
 
-        <section id="pricing" className="bg-page scroll-mt-4">
-          <div className="max-w-3xl mx-auto px-5 py-12 lg:py-20">
+        <section className="bg-page">
+          <div className="max-w-6xl mx-auto px-5 py-14 lg:py-24 grid gap-14 lg:gap-24">
+            <div className="grid items-center gap-6 lg:grid-cols-2 lg:gap-16">
+              <div>
+                <h2 className="text-3xl sm:text-5xl font-bold tracking-tight text-balance">“Call me after two months”</h2>
+                <p className="mt-3 max-w-[38ch] text-lg sm:text-xl">Pick the day. They are on your list that morning, with your note.</p>
+              </div>
+              <TryLater />
+            </div>
+            <div className="grid items-center gap-6 lg:grid-cols-2 lg:gap-16">
+              <div className="lg:order-2">
+                <h2 className="text-3xl sm:text-5xl font-bold tracking-tight text-balance">See which ads bring buyers</h2>
+                <p className="mt-3 max-w-[38ch] text-lg sm:text-xl">Enter what you paid. You see what each buyer cost, so you know where to spend next month.</p>
+              </div>
+              <CostExample />
+            </div>
+          </div>
+        </section>
+
+        <section id="pricing" className="scroll-mt-4">
+          <div className="max-w-6xl mx-auto px-5 py-12 lg:py-20">
             <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-balance">Free for {TRIAL_DAYS} days. Then pay only when you want.</h2>
-            <ul className="card mt-7 divide-y divide-line">
+            <ul className="mt-8 grid gap-4 md:grid-cols-3">
               {PAID.map((plan) => (
-                <li key={plan.id} className="flex items-center justify-between gap-4 px-5 py-4">
+                <li key={plan.id} className="card flex items-center justify-between gap-4 p-5 md:block md:p-7">
                   <span>
-                    <span className="block text-xl font-semibold">{plan.name}</span>
+                    <span className="block text-xl font-bold">{plan.name}</span>
                     <span className="block text-slate-700">{plan.lead_limit.toLocaleString('en-IN')} new people a month</span>
                   </span>
-                  <span className="shrink-0 text-right">
-                    <span className="block text-2xl font-semibold">₹{plan.price.toLocaleString('en-IN')}</span>
+                  <span className="block shrink-0 text-right md:mt-6 md:text-left">
+                    <span className="block text-3xl font-bold tracking-tight md:text-5xl">₹{plan.price.toLocaleString('en-IN')}</span>
                     <span className="block text-slate-700">for 30 days</span>
                   </span>
                 </li>
               ))}
             </ul>
-            <p className="mt-4 text-slate-700">
+            <p className="mt-5 text-slate-700">
               Pay by UPI or card. Nothing renews by itself. Unused plans can be refunded within {COMPANY.refundWindowDays} days.{' '}
               <Link to="/refunds" className="link">Refund policy</Link>
             </p>
           </div>
         </section>
 
-        <section className="max-w-3xl mx-auto px-5 py-12 lg:py-20">
-          <h2 className="sr-only">Questions</h2>
-          <div className="divide-y divide-line border-y border-line">
-            {QUESTIONS.map(({ q, a }) => (
-              <details key={q} className="py-1">
-                <summary className="cursor-pointer py-3 text-lg font-semibold">{q}</summary>
-                <p className="pb-3 max-w-[65ch] text-slate-700">{a}</p>
-              </details>
-            ))}
+        <section className="bg-page">
+          <div className="max-w-6xl mx-auto px-5 py-14 lg:py-24 grid gap-6 lg:grid-cols-[1fr_1.6fr] lg:gap-16">
+            <div>
+              <h2 className="text-3xl sm:text-4xl font-bold tracking-tight">Questions</h2>
+              <p className="mt-3 text-lg">
+                Or ask us: <a href={`tel:${COMPANY.supportPhone.replace(/\s/g, '')}`} className="link whitespace-nowrap">{COMPANY.supportPhone}</a>
+                <br />
+                <a href={`mailto:${COMPANY.supportEmail}`} className="link whitespace-nowrap">{COMPANY.supportEmail}</a>
+              </p>
+            </div>
+            <div className="card divide-y divide-line">
+              {QUESTIONS.map(({ q, a }) => (
+                <details key={q} className="group">
+                  <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 text-lg font-semibold focus-visible:-outline-offset-2 [&::-webkit-details-marker]:hidden">
+                    {q}
+                    <ChevronDown className="h-5 w-5 shrink-0 text-slate-500 group-open:rotate-180" aria-hidden="true" />
+                  </summary>
+                  <p className="px-5 pb-5 max-w-[65ch] text-slate-700">{a}</p>
+                </details>
+              ))}
+            </div>
           </div>
-          <div className="mt-10"><StartFree /></div>
-          <p className="mt-6 text-lg">
-            Questions? <a href={`tel:${COMPANY.supportPhone.replace(/\s/g, '')}`} className="link whitespace-nowrap">{COMPANY.supportPhone}</a> or{' '}
-            <a href={`mailto:${COMPANY.supportEmail}`} className="link whitespace-nowrap">{COMPANY.supportEmail}</a>
-          </p>
         </section>
+
+        {/* The same shop at closing time, with everyone contacted. */}
+        <Morning
+          evening name="Lotus Interiors" done={DEMO.length} goal={DEMO.length}
+          className="h-[27rem] lg:h-[32rem]" shopClass="inset-x-3 h-[150px] sm:h-[200px] lg:right-[max(1.25rem,calc(50vw-36rem))] lg:h-[270px]"
+        >
+          <div className="max-w-6xl mx-auto px-5 pt-14 lg:pt-20">
+            <h2 className="text-4xl sm:text-6xl font-bold leading-[1.05] tracking-tight max-w-[14ch]">Close the shop with nobody forgotten</h2>
+            <div className="mt-6"><StartFree onSky /></div>
+          </div>
+        </Morning>
       </main>
 
-      <footer className="border-t border-line">
+      <footer>
         <div className="max-w-6xl mx-auto px-5 py-8 grid gap-6 sm:grid-cols-[1fr_auto] sm:gap-12 text-base text-slate-700">
           <div>
             <BrandLogo size={28} />

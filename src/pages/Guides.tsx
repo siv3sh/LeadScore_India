@@ -18,15 +18,15 @@ function GuideLayout({
   children: ReactNode;
 }) {
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      <header className="bg-white border-b border-slate-200">
+    <div className="min-h-screen bg-page text-ink">
+      <header className="bg-white border-b border-line">
         <div className="max-w-3xl mx-auto px-5 h-16 flex items-center justify-between">
           <Link to="/" className="min-w-0">
             <BrandLogo size={32} />
           </Link>
           <Link
             to="/"
-            className="text-xs text-slate-500 hover:text-slate-800 flex items-center gap-1.5 shrink-0"
+            className="text-base text-slate-700 hover:text-slate-800 flex items-center gap-1.5 shrink-0"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             Home
@@ -36,15 +36,15 @@ function GuideLayout({
 
       <main className="max-w-3xl mx-auto px-5 py-10">
         <p className="text-xs font-medium text-blue-700 mb-2">Guide · India</p>
-        <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">{title}</h1>
-        <p className="text-sm text-slate-500 mt-3 leading-relaxed">{description}</p>
+        <h1 className="text-2xl sm:text-3xl font-bold text-ink tracking-tight">{title}</h1>
+        <p className="text-base text-slate-700 mt-3 leading-relaxed">{description}</p>
         <div className="mt-8 space-y-5 text-[15px] text-slate-600 leading-relaxed">{children}</div>
 
         <div className="mt-10 p-5 rounded-xl border border-blue-200 bg-blue-50/50">
-          <p className="text-sm font-semibold text-slate-900">
+          <p className="text-sm font-semibold text-ink">
             Try it free — {FREE.lead_limit} leads, no card
           </p>
-          <p className="text-sm text-slate-600 mt-1">
+          <p className="text-base text-slate-700 mt-1">
             {TRIAL_DAYS}-day window. Rank your Sheet or CSV, then call / WhatsApp from the top.
           </p>
           <Link
@@ -56,7 +56,7 @@ function GuideLayout({
           </Link>
         </div>
 
-        <nav className="mt-10 pt-5 border-t border-slate-200" aria-label="More guides">
+        <nav className="mt-10 pt-5 border-t border-line" aria-label="More guides">
           <p className="text-xs font-medium text-slate-500 mb-3">More guides</p>
           <ul className="space-y-2">
             {GUIDE_LINKS.map((g) => (
@@ -69,13 +69,13 @@ function GuideLayout({
           </ul>
         </nav>
 
-        <footer className="mt-10 pt-5 border-t border-slate-200 flex flex-wrap gap-x-5 gap-y-2">
+        <footer className="mt-10 pt-5 border-t border-line flex flex-wrap gap-x-5 gap-y-2">
           {LEGAL_LINKS.map((link) => (
-            <Link key={link.to} to={link.to} className="text-xs text-slate-500 hover:text-slate-800">
+            <Link key={link.to} to={link.to} className="text-base text-slate-700 hover:text-slate-800">
               {link.label}
             </Link>
           ))}
-          <span className="text-xs text-slate-400">{COMPANY.tradeName} · India</span>
+          <span className="text-base text-slate-700">{COMPANY.tradeName} · India</span>
         </footer>
       </main>
     </div>
@@ -113,7 +113,7 @@ export function WhatsAppLeadListGuidePage() {
         get the next WhatsApp?</strong> Working top-to-bottom wastes time on cold rows while warm
         leads go quiet.
       </p>
-      <h2 className="text-base font-bold text-slate-900 pt-2">A practical workflow</h2>
+      <h2 className="text-base font-bold text-ink pt-2">A practical workflow</h2>
       <ol className="list-decimal pl-5 space-y-2">
         <li>Keep (or paste) leads in a Sheet with phone, source, date, and outcome when you know it.</li>
         <li>Rank the open rows using your own past conversions — not a generic “AI score.”</li>
@@ -123,7 +123,7 @@ export function WhatsAppLeadListGuidePage() {
         {COMPANY.tradeName} is built for that loop. It is <em className="not-italic font-medium">not</em>{' '}
         a CRM with pipelines and email campaigns — on purpose.
       </p>
-      <h2 className="text-base font-bold text-slate-900 pt-2">WhatsApp templates that match how you sell</h2>
+      <h2 className="text-base font-bold text-ink pt-2">WhatsApp templates that match how you sell</h2>
       <p>
         Each person comes with a message that fits: a follow-up, a missed call, or a check on an older
         enquiry, in English, Hindi or Malayalam, or your own words. It opens in WhatsApp ready to
@@ -144,7 +144,7 @@ export function RankLeadsGoogleSheetGuidePage() {
         database just to know who to call. Share the Sheet as “Anyone with the link can view,”
         connect it in {COMPANY.tradeName}, and check that the columns were read correctly.
       </p>
-      <h2 className="text-base font-bold text-slate-900 pt-2">Why Sheet-first wins for SMBs</h2>
+      <h2 className="text-base font-bold text-ink pt-2">Why Sheet-first wins for SMBs</h2>
       <ul className="list-disc pl-5 space-y-2">
         <li>No CRM setup tax — your team already knows the file.</li>
         <li>New WhatsApp enquiries can be pasted into the Sheet the same day.</li>
@@ -169,7 +169,7 @@ export function CallListFromExcelGuidePage() {
         date formats, missing cities, duplicate phones. That is fine. The columns are found
         for you, repeats are merged, and you get a list you can call and message from.
       </p>
-      <h2 className="text-base font-bold text-slate-900 pt-2">What to include in the file</h2>
+      <h2 className="text-base font-bold text-ink pt-2">What to include in the file</h2>
       <ul className="list-disc pl-5 space-y-2">
         <li>Name and phone (10-digit Indian numbers work; we add +91 for WhatsApp).</li>
         <li>Source (Facebook, Instagram, Google, referral, walk-in…).</li>

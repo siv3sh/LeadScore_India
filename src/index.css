@@ -41,10 +41,6 @@
     @apply bg-chat text-white shadow-sm hover:bg-chat-dark;
   }
 
-  .btn-header {
-    @apply inline-flex items-center gap-1.5 min-h-11 px-3 py-2 rounded-full border border-line bg-white text-slate-600 text-sm font-medium hover:text-ink transition-colors disabled:opacity-40;
-  }
-
   .link {
     @apply text-blue-700 font-medium underline underline-offset-4 decoration-blue-300 hover:decoration-blue-700;
   }

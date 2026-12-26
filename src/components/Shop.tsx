@@ -111,12 +111,15 @@ interface MorningProps {
   className?: string;
   /** Where the shop stands. */
   shopClass?: string;
+  evening?: boolean;
 }
 
 /** The sky, the street and the shop, with words over them. */
-export function Morning({ name, done = 0, goal = 0, children, className = '', shopClass = 'inset-x-3 h-[150px]' }: MorningProps) {
+export function Morning({ name, done = 0, goal = 0, children, className = '', shopClass = 'inset-x-3 h-[150px]', evening = false }: MorningProps) {
   return (
-    <div className={`relative isolate overflow-hidden bg-[linear-gradient(#16306F,#2856BE_45%,#5F95EA_70%,#BFDBFB_86%,#FFE9C4)] text-white ${className}`}>
+    <div className={`relative isolate overflow-hidden text-white ${
+      evening ? 'bg-[linear-gradient(#141B45,#3B2F73_45%,#A34E7C_70%,#F08C5A_86%,#FFD08A)]' : 'bg-[linear-gradient(#16306F,#2856BE_45%,#5F95EA_70%,#BFDBFB_86%,#FFE9C4)]'
+    } ${className}`}>
       <div className="absolute inset-0 -z-10" aria-hidden="true">
         <div className="absolute inset-x-0 bottom-6 h-full"><Skyline /></div>
         <div className="absolute inset-x-0 bottom-0 h-8 bg-[#DCE5F3]" />

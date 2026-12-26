@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import BrandLogo from '@/components/BrandLogo';
+import { ShopPage } from '@/components/Shop';
 import { Notice } from '@/components/ui';
 import { api, errorText } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -23,9 +24,8 @@ export default function ConfirmEmailPage() {
   }
 
   return (
-    <div className="min-h-dvh grid place-content-center p-4 sm:grid-cols-[minmax(0,26rem)]">
-      <div className="mb-6"><BrandLogo size={36} /></div>
-      <div className="card p-5 sm:p-7 space-y-4">
+    <ShopPage top={<BrandLogo size={36} variant="onDark" />}>
+      <div className="space-y-4">
         <h1 className="page-title">{confirmed ? 'Your email is confirmed' : 'Confirm your email'}</h1>
         {error && <Notice tone="error">{error}</Notice>}
         {confirmed ? (
@@ -37,6 +37,6 @@ export default function ConfirmEmailPage() {
           </>
         )}
       </div>
-    </div>
+    </ShopPage>
   );
 }
