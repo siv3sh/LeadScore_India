@@ -22,9 +22,9 @@ export const COMPANY = {
    * The entity that actually takes the money. Must match the account name
    * registered with Razorpay, or payouts fail verification.
    */
-  legalName: 'Sivesh PB',
+  legalName: 'Nuential (Sivesh PB)',
   address: {
-    line1: 'Shornur',
+    line1: 'Shoranur',
     city: 'Palakkad',
     state: 'Kerala',
     pincode: '679122',
