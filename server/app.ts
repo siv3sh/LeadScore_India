@@ -511,7 +511,10 @@ app.get('/meta/callback', async (c) => {
   }
 });
 
-app.post('/billing/order', async (c) => c.json(await createOrder(c.var.user, text((await readBody(c)).plan, 20))));
+app.post('/billing/order', async (c) => {
+  const body = await readBody(c);
+  return c.json(await createOrder(c.var.user, text(body.plan, 20), body.period === 'year' ? 'year' : 'month'));
+});
 
 app.post('/billing/verify', async (c) => {
   await activateFromPayment(text((await readBody(c)).paymentId, 60), c.var.user);

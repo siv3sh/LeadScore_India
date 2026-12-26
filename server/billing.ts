@@ -1,9 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { getPlan, PLANS } from '../src/types/index.js';
+import { PERIOD_DAYS, PLANS, PLANS_FOR_SALE, timeKept, type BillingPeriod } from '../src/types/index.js';
 import { payments, users, type UserDoc } from './db.js';
 import { objectId, UserError } from './input.js';
-
-const PLAN_DAYS = 30;
 
 function razorpayKeys() {
   const id = process.env.RAZORPAY_KEY_ID;
@@ -29,29 +27,24 @@ async function razorpay(path: string, body?: unknown): Promise<Record<string, un
   return response.json();
 }
 
-/** In paise. Null for anything that cannot be bought. */
-function priceOf(planId: string): number | null {
-  const plan = PLANS.find((p) => p.id === planId);
-  return plan && plan.price > 0 ? plan.price * 100 : null;
-}
-
-export async function createOrder(user: UserDoc, planId: string) {
-  // Priced here, never from the request, so nobody can order a ₹1 Pro plan.
-  const amount = priceOf(planId);
-  if (!amount) throw new UserError('That plan cannot be bought.');
+export async function createOrder(user: UserDoc, planId: string, period: BillingPeriod) {
+  const plan = PLANS_FOR_SALE.find((p) => p.id === planId);
+  if (!plan) throw new UserError('That plan cannot be bought.');
+  // Priced here, never from the request, so nobody can order a ₹1 plan. In paise.
+  const amount = (period === 'year' ? plan.yearPrice : plan.price) * 100;
   const order = await razorpay('orders', {
     amount,
     currency: 'INR',
     receipt: `ls_${user._id.toHexString().slice(-8)}_${Date.now()}`,
     // These notes decide the plan and account when the payment lands.
-    notes: { plan_id: planId, user_id: user._id.toHexString() },
+    notes: { plan_id: planId, period, user_id: user._id.toHexString() },
   });
   return { orderId: String(order.id), keyId: razorpayKeys().id, amount };
 }
 
 /**
- * Turns a payment into plan time. The plan and account come from the order our
- * checkout created, never from the caller, so a payment cannot be claimed for a
+ * Turns a payment into plan time. The plan, price and account come from the order
+ * our checkout created, never from the caller, so a payment cannot be claimed for a
  * dearer plan or another account.
  */
 export async function activateFromPayment(paymentId: string, expectedUser?: UserDoc): Promise<void> {
@@ -63,9 +56,11 @@ export async function activateFromPayment(paymentId: string, expectedUser?: User
   if (!/^order_[A-Za-z0-9]+$/.test(orderId)) throw new UserError(notForUs);
 
   const order = await razorpay(`orders/${orderId}`);
-  const notes = (order.notes ?? {}) as { plan_id?: string; user_id?: string };
-  const price = priceOf(notes.plan_id ?? '');
-  if (!price || !notes.user_id) throw new UserError(notForUs);
+  const notes = (order.notes ?? {}) as { plan_id?: string; period?: string; user_id?: string };
+  const plan = PLANS.find((p) => p.id === notes.plan_id && p.price > 0)?.id;
+  // The order's own amount, so a price change never strands someone who is mid-payment.
+  const price = Number(order.amount);
+  if (!plan || !(price > 0) || !notes.user_id) throw new UserError(notForUs);
   if (expectedUser && notes.user_id !== expectedUser._id.toHexString()) {
     throw new UserError('This payment belongs to another account.', 403);
   }
@@ -78,20 +73,40 @@ export async function activateFromPayment(paymentId: string, expectedUser?: User
   }
   if (payment.status !== 'captured') throw new UserError('This payment is not complete yet.');
 
-  const plan = getPlan(notes.plan_id as UserDoc['plan']).id;
   const userId = objectId(notes.user_id);
-  const day = 86400000;
+  // Orders made before yearly plans carry no period.
+  const bought = PERIOD_DAYS[notes.period === 'year' ? 'year' : 'month'] * 86400000;
   // One update on one document: the browser and the webhook both report each
   // payment, and whichever arrives second matches nothing.
   await (await users()).updateOne({ _id: userId, appliedPayments: { $ne: paymentId } }, [
     {
       $set: {
-        // Renewing the same plan early adds to the time left instead of losing it.
+        // Time left is added on, so paying early or changing plan never loses it.
         periodEndsAt: {
-          $cond: [
-            { $and: [{ $eq: ['$plan', plan] }, { $gt: ['$periodEndsAt', '$$NOW'] }] },
-            { $add: ['$periodEndsAt', PLAN_DAYS * day] },
-            { $add: ['$$NOW', PLAN_DAYS * day] },
+          $add: [
+            '$$NOW',
+            bought,
+            {
+              $cond: [
+                { $and: [{ $ne: ['$plan', 'free'] }, { $gt: ['$periodEndsAt', '$$NOW'] }] },
+                {
+                  $toLong: {
+                    $multiply: [
+                      { $subtract: ['$periodEndsAt', '$$NOW'] },
+                      {
+                        $switch: {
+                          branches: PLANS.filter((p) => p.price > 0).map((p) => ({
+                            case: { $eq: ['$plan', p.id] }, then: timeKept(p.id, plan),
+                          })),
+                          default: 0,
+                        },
+                      },
+                    ],
+                  },
+                },
+                0,
+              ],
+            },
           ],
         },
         plan,

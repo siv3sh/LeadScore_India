@@ -19,7 +19,7 @@ import {
 } from '@/lib/adminApi';
 import PlanOverrideModal from '@/components/PlanOverrideModal';
 import { formatTrialEnd } from '@/lib/trial';
-import { PLANS, type AdminAction } from '@/types';
+import { getPlan, PLANS, type AdminAction, type PlanType } from '@/types';
 
 function formatDate(value: string | null): string {
   if (!value) return '—';
@@ -155,7 +155,7 @@ export default function AdminPage() {
                     <p className="font-semibold break-words">{row.businessName || 'No name yet'}</p>
                     <p className="text-base text-slate-700 break-all">{row.email}</p>
                     <p className="text-base text-slate-700">
-                      <span className="capitalize">{row.plan}</span>, {row.status}, ends {formatDate(row.plan === 'free' ? row.trialEndsAt : row.periodEndsAt)}
+                      {getPlan(row.plan as PlanType).name}, {row.status}, ends {formatDate(row.plan === 'free' ? row.trialEndsAt : row.periodEndsAt)}
                     </p>
                     <p className="text-base text-slate-700">
                       {row.leadsThisMonth.toLocaleString('en-IN')} of {row.leadLimit.toLocaleString('en-IN')} leads this month
@@ -199,7 +199,7 @@ export default function AdminPage() {
                           </div>
                         </td>
                         <td className="px-4 py-3 text-slate-700">{row.businessName}</td>
-                        <td className="px-4 py-3 text-slate-700 capitalize">{row.plan}</td>
+                        <td className="px-4 py-3 text-slate-700">{getPlan(row.plan as PlanType).name}</td>
                         <td className="px-4 py-3 text-slate-700">{row.status}</td>
                         <td className="px-4 py-3">
                           {row.planSource === 'manual' ? (
@@ -264,7 +264,7 @@ export default function AdminPage() {
                     <span className="text-slate-700">{formatDate(entry.createdAt)}</span>
                   </div>
                   <p className="text-slate-700">
-                    {entry.oldPlan} to {entry.newPlan}:{' '}
+                    {getPlan(entry.oldPlan as PlanType).name} to {getPlan(entry.newPlan as PlanType).name}:{' '}
                     {entry.note}
                   </p>
                 </li>

@@ -11,10 +11,9 @@ import { canPickContacts } from '@/lib/contacts';
 import { formatINR } from '@/lib/display';
 import { COMPANY, formattedAddress, LEGAL_LINKS } from '@/lib/company';
 import { TRIAL_DAYS } from '@/lib/trial';
-import { PLANS, type LeadView, type SignInOptions } from '@/types';
+import { PLANS, PLANS_FOR_SALE, yearSaving, type LeadView, type SignInOptions } from '@/types';
 
 const TRIAL = PLANS[0];
-const PAID = PLANS.filter((plan) => plan.price > 0);
 
 function demoPerson(person: Pick<LeadView, 'name' | 'city' | 'source' | 'reason'>, daysAgo: number): LeadView {
   return {
@@ -246,9 +245,10 @@ export default function LandingPage() {
         <section id="pricing" className="scroll-mt-4">
           <div className="max-w-6xl mx-auto px-5 py-12 lg:py-20">
             <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-balance">Free for {TRIAL_DAYS} days. Then pay only when you want.</h2>
-            <ul className="mt-8 grid gap-4 md:grid-cols-3">
-              {PAID.map((plan) => (
-                <li key={plan.id} className="card flex items-center justify-between gap-4 p-5 md:block md:p-7">
+            <ul className="mt-8 grid gap-4 md:grid-cols-2">
+              {PLANS_FOR_SALE.map((plan) => (
+                <li key={plan.id} className="card p-5 md:p-7">
+                  <span className="flex items-center justify-between gap-4 md:block">
                   <span>
                     <span className="block text-xl font-bold">{plan.name}</span>
                     <span className="block text-slate-700">{plan.lead_limit.toLocaleString('en-IN')} new people a month</span>
@@ -257,12 +257,20 @@ export default function LandingPage() {
                     <span className="block text-3xl font-bold tracking-tight md:text-5xl">₹{plan.price.toLocaleString('en-IN')}</span>
                     <span className="block text-slate-700">for 30 days</span>
                   </span>
+                  </span>
+                  <span className="mt-4 block border-t border-line pt-4">
+                    Or <span className="font-bold">₹{plan.yearPrice.toLocaleString('en-IN')} for a year</span>. Save ₹{yearSaving(plan).toLocaleString('en-IN')}.
+                  </span>
                 </li>
               ))}
             </ul>
             <p className="mt-5 text-slate-700">
               Pay by UPI or card. Nothing renews by itself. Unused plans can be refunded within {COMPANY.refundWindowDays} days.{' '}
               <Link to="/refunds" className="link">Refund policy</Link>
+            </p>
+            <p className="mt-2 text-slate-700">
+              More than {PLANS_FOR_SALE.at(-1)!.lead_limit.toLocaleString('en-IN')} new people a month?{' '}
+              <a href={`mailto:${COMPANY.supportEmail}`} className="link">Ask us</a>
             </p>
           </div>
         </section>

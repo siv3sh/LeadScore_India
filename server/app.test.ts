@@ -923,41 +923,68 @@ describe.skipIf(!uri)('API', () => {
     const secret = 'hook';
     let payment: Record<string, unknown>;
     let notes: Record<string, string>;
+    let ordered: number;
     beforeEach(() => {
       Object.assign(process.env, { RAZORPAY_KEY_ID: 'rzp_test', RAZORPAY_KEY_SECRET: 's', RAZORPAY_WEBHOOK_SECRET: secret });
-      payment = { status: 'captured', currency: 'INR', amount: 199900, order_id: 'order_1' };
+      payment = { status: 'captured', currency: 'INR', amount: 49900, order_id: 'order_1' };
       vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
         if (url.endsWith('/orders')) {
           const body = JSON.parse(init!.body as string);
           notes = body.notes;
+          ordered = body.amount;
           return Response.json({ id: 'order_1', amount: body.amount });
         }
-        return Response.json(url.includes('/orders/') ? { notes } : payment);
+        return Response.json(url.includes('/orders/') ? { notes, amount: ordered } : payment);
       });
     });
     const hook = (body: string, signature = createHmac('sha256', secret).update(body).digest('hex')) =>
       browser()('POST', '/billing/webhook', body, { 'x-razorpay-signature': signature });
     const captured = (id: string) => JSON.stringify({ event: 'payment.captured', payload: { payment: { entity: { id } } } });
 
+    const daysLeft = async (call: Awaited<ReturnType<typeof signedUp>>) =>
+      Math.round((Date.parse((await call<Account>('GET', '/me')).data.periodEndsAt!) - Date.now()) / 864e5);
+
     it('counts a payment once when browser and webhook both report it, and renewals add up', async () => {
       const call = await signedUp();
       await call('POST', '/billing/order', { plan: 'starter' });
       const both = await Promise.all([call('POST', '/billing/verify', { paymentId: 'pay_1' }), hook(captured('pay_1'))]);
       expect(both.map((r) => r.status)).toEqual([200, 200]);
-      const daysLeft = async () =>
-        Math.round((Date.parse((await call<Account>('GET', '/me')).data.periodEndsAt!) - Date.now()) / 864e5);
-      expect(await daysLeft()).toBe(30);
+      expect(await daysLeft(call)).toBe(30);
       await hook(captured('pay_2'));
-      expect(await daysLeft()).toBe(60);
+      expect(await daysLeft(call)).toBe(60);
       expect(await db().collection('payments').countDocuments()).toBe(2);
+    });
+    it('sells a year, and keeps the time left when the plan changes', async () => {
+      const call = await signedUp();
+      const buy = async (id: string, plan: string, period: string, rupees: number) => {
+        expect((await call<{ amount: number }>('POST', '/billing/order', { plan, period })).data.amount).toBe(rupees * 100);
+        payment.amount = rupees * 100;
+        expect((await call<Account>('POST', '/billing/verify', { paymentId: id })).data.plan).toBe(plan);
+      };
+      await buy('pay_1', 'starter', 'year', 4999);
+      expect(await daysLeft(call)).toBe(365);
+      await buy('pay_2', 'growth', 'month', 999);
+      expect(await daysLeft(call)).toBe(Math.round(30 + 365 * (499 / 999)));
+      const before = await daysLeft(call);
+      await buy('pay_3', 'starter', 'month', 499);
+      expect(await daysLeft(call)).toBe(before + 30);
+    });
+    it('accepts an order made at the old price while prices changed', async () => {
+      const call = await signedUp();
+      await call('POST', '/billing/order', { plan: 'starter' });
+      delete notes.period;
+      ordered = payment.amount = 199900;
+      expect((await call('POST', '/billing/verify', { paymentId: 'pay_1' })).status).toBe(200);
+      expect(await daysLeft(call)).toBe(30);
     });
     it('refuses forged webhooks, wrong amounts and other people’s payments', async () => {
       const call = await signedUp();
       const other = await signedUp('b@shop.in');
-      await call('POST', '/billing/order', { plan: 'pro' });
+      expect((await call('POST', '/billing/order', { plan: 'pro' })).status).toBe(400);
+      await call('POST', '/billing/order', { plan: 'growth', period: 'year' });
       expect((await hook(captured('pay_1'), 'ab'.repeat(32))).status).toBe(401);
       expect((await call('POST', '/billing/verify', { paymentId: 'pay_1' })).status).toBe(400);
-      payment.amount = 699900;
+      payment.amount = 999900;
       expect((await other('POST', '/billing/verify', { paymentId: 'pay_1' })).status).toBe(403);
       expect((await call('POST', '/billing/verify', { paymentId: '../orders' })).status).toBe(400);
       expect((await call<Account>('GET', '/me')).data.plan).toBe('free');

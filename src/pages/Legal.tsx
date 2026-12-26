@@ -3,9 +3,9 @@ import { Link } from 'react-router-dom';
 import { AlertTriangle, ArrowLeft, Mail, MapPin, Phone } from 'lucide-react';
 import BrandLogo from '@/components/BrandLogo';
 import { COMPANY, LEGAL_LINKS, formattedAddress, hasUnconfirmedDetails } from '@/lib/company';
-import { PLANS } from '@/types';
+import { getPlan, PLANS_FOR_SALE } from '@/types';
 
-const LAST_UPDATED = '17 September 2026';
+const LAST_UPDATED = '26 December 2026';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -121,14 +121,15 @@ export function TermsPage() {
       <Section title="5. Plans and limits">
         <p>Each plan allows a set number of leads per calendar month:</p>
         <ul className="list-disc pl-5 space-y-1">
-          {PLANS.map((plan) => (
+          {[getPlan('free'), ...PLANS_FOR_SALE].map((plan) => (
             <li key={plan.id}>
               <strong>{plan.name}</strong> — {plan.lead_limit.toLocaleString('en-IN')} leads per
               month
-              {plan.price > 0 ? `, ₹${plan.price.toLocaleString('en-IN')} per month` : ', free'}
+              {plan.price > 0 ? `, ₹${plan.price.toLocaleString('en-IN')} for 30 days or ₹${plan.yearPrice?.toLocaleString('en-IN')} for 365 days` : ', free'}
             </li>
           ))}
         </ul>
+        <p>If we change a price or stop selling a plan, a plan you have already paid for stays as it was until it ends.</p>
         <p>
           Uploads that would take you past your monthly limit are refused until the next month or
           until you move to a larger plan. Limits are counted per calendar month in UTC.
@@ -298,9 +299,11 @@ export function RefundsPage() {
           charged again unless you choose to pay again.
         </p>
         <p>
-          Each payment covers 30 days. After that you can still view, work through and export your
-          leads, but adding new ones needs a renewal. Renewing the same plan early adds 30 days to
-          the time you have left.
+          Each payment covers 30 days or 365 days, whichever you choose. After that you can still view, work through and export your
+          leads, but adding new ones needs a renewal. Renewing the same plan early adds to
+          the time you have left. If you move to another plan, the new one starts at once and the
+          time you have left is kept: day for day on a cheaper plan, and for fewer days on a dearer
+          one, in proportion to their 30-day prices. The exact number is shown before you pay.
         </p>
       </Section>
 

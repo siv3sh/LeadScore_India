@@ -123,46 +123,42 @@ export interface AdminAction {
   createdAt: string;
 }
 
+export type BillingPeriod = 'month' | 'year';
+
 export interface PlanInfo {
   id: PlanType;
   name: string;
+  /** Rupees for 30 days. */
   price: number;
+  /** Rupees for 365 days. Null when the plan cannot be bought. */
+  yearPrice: number | null;
   lead_limit: number;
-  features: string[];
 }
 
-// The monthly lead limit is rendered from `lead_limit` on its own, so it is
-// deliberately absent from `features`.
 export const PLANS: PlanInfo[] = [
-  {
-    id: 'free',
-    name: 'Free Trial',
-    price: 0,
-    lead_limit: 100,
-    features: ['Daily list', 'WhatsApp and call'],
-  },
-  {
-    id: 'starter',
-    name: 'Starter',
-    price: 1999,
-    lead_limit: 1000,
-    features: ['Daily list', 'Live Google Sheet', 'Results by source'],
-  },
-  {
-    id: 'growth',
-    name: 'Growth',
-    price: 4999,
-    lead_limit: 10000,
-    features: ['Everything in Starter', 'Bigger lists'],
-  },
-  {
-    id: 'pro',
-    name: 'Pro',
-    price: 6999,
-    lead_limit: 50000,
-    features: ['Everything in Growth', 'Priority support'],
-  },
+  { id: 'free', name: 'Free Trial', price: 0, yearPrice: null, lead_limit: 100 },
+  { id: 'starter', name: 'Shop', price: 499, yearPrice: 4999, lead_limit: 1000 },
+  { id: 'growth', name: 'Business', price: 999, yearPrice: 9999, lead_limit: 10000 },
+  // No longer sold. Accounts that have it keep it until it ends, and an admin can still give it.
+  { id: 'pro', name: 'Pro', price: 6999, yearPrice: null, lead_limit: 50000 },
 ];
+
+export const PLANS_FOR_SALE = PLANS.filter((plan): plan is PlanInfo & { yearPrice: number } => plan.yearPrice !== null);
+
+export const PERIOD_DAYS: Record<BillingPeriod, number> = { month: 30, year: 365 };
+
+/** What a year saves against paying twelve times. */
+export function yearSaving(plan: PlanInfo & { yearPrice: number }): number {
+  return plan.price * 12 - plan.yearPrice;
+}
+
+/**
+ * How much of the time left on one paid plan carries over to another. A dearer
+ * plan uses it up faster; a cheaper one keeps the same days.
+ */
+export function timeKept(from: PlanType, to: PlanType): number {
+  return Math.min(1, getPlan(from).price / getPlan(to).price);
+}
 
 export function getPlan(planId: PlanType): PlanInfo {
   return PLANS.find((p) => p.id === planId) ?? PLANS[0];

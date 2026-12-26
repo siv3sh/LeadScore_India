@@ -138,8 +138,8 @@ describe('buildAdminStats', () => {
 
     expect(stats.byPlan).toEqual([
       { plan: 'free', label: 'Free Trial', count: 0 },
-      { plan: 'starter', label: 'Starter', count: 0 },
-      { plan: 'growth', label: 'Growth', count: 0 },
+      { plan: 'starter', label: 'Shop', count: 0 },
+      { plan: 'growth', label: 'Business', count: 0 },
       { plan: 'pro', label: 'Pro', count: 1 },
     ]);
   });
