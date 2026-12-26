@@ -22,8 +22,8 @@ function demoPerson(person: Pick<LeadView, 'name' | 'city' | 'source' | 'reason'
 }
 
 const DEMO: LeadView[] = [
-  demoPerson({ name: 'Sneha Pillai', city: 'Thrissur', source: 'referral', reason: '6 of 14 past Referral enquiries bought (12% overall)' }, 2),
-  demoPerson({ name: 'Imran Khan', city: 'Kochi', source: 'walkin', reason: '5 of 16 past Walk-in enquiries bought (12% overall) · recent enquiry' }, 5),
+  demoPerson({ name: 'Sneha Pillai', city: 'Thrissur', source: 'referral', reason: '6 of 14 past Referral enquiries bought, more than usual' }, 2),
+  demoPerson({ name: 'Imran Khan', city: 'Kochi', source: 'walkin', reason: '5 of 16 past Walk-in enquiries bought, more than usual · recent enquiry' }, 5),
   demoPerson({ name: 'Lakshmi Devi', city: 'Palakkad', source: 'ig', reason: 'Bought from you before' }, 45),
 ];
 

@@ -442,10 +442,8 @@ function reasonBuilder(pastLeads: RawLead[]): (lead: RawLead) => string {
     if (lead.bought_before) parts.push('bought from you before');
     const past = bySource.get(lead.source);
     if (past && past.total >= MIN_ROWS_FOR_REASON && won > 0) {
-      const average = Math.round((won / pastLeads.length) * 100);
-      parts.push(
-        `${past.won} of ${past.total} past ${formatSource(lead.source)} enquiries bought (${average}% overall)`
-      );
+      const better = past.won / past.total > won / pastLeads.length;
+      parts.push(`${past.won} of ${past.total} past ${formatSource(lead.source)} enquiries bought${better ? ', more than usual' : ''}`);
     } else if (SOURCE_PRIOR[lead.source]) {
       parts.push(`${formatSource(lead.source)} enquiries usually buy more often`);
     }

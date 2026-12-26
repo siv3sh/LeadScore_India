@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { ChevronDown } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Invite } from '@/components/Invite';
 import { MetaAds } from '@/components/MetaAds';
@@ -12,16 +13,19 @@ import { passwordProblem } from '@/lib/password';
 import { COMPANY, LEGAL_LINKS } from '@/lib/company';
 import { relativeDay } from '@/lib/display';
 import { DEFAULT_CUSTOM_MESSAGE, LANGUAGES, whatsappTemplateMessage } from '@/lib/outreach';
-import type { Account, ImportSummary, Language } from '@/types';
+import { PLANS, type Account, type ImportSummary, type Language } from '@/types';
 
 export default function SettingsPage() {
   const { account, signOut } = useAuth();
-  const { hash } = useLocation();
+  const location = useLocation();
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView();
-  }, [hash]);
+    const section = location.hash && document.getElementById(location.hash.slice(1));
+    if (!section) return;
+    if (section instanceof HTMLDetailsElement) section.open = true;
+    section.scrollIntoView();
+  }, [location]);
 
   if (!account) return null;
   return (
@@ -35,12 +39,13 @@ export default function SettingsPage() {
       <p className="mt-1 text-slate-700">{account.email}</p>
       {account.isAdmin && <Link to="/admin" className="link inline-block mt-2 md:hidden">Admin</Link>}
       {error && <Notice tone="error">{error}</Notice>}
-      <Section id="business" title="Your business"><Business account={account} /></Section>
+      <div className="card mt-5">
+      <Section id="business" title="Your business" now={account.businessName}><Business account={account} /></Section>
       <Section id="reminder" title="Reminders"><ReminderSettings />{account.morningMail !== null && <MorningEmail account={account} />}</Section>
-      <Section id="plan" title="Plan"><Plans /></Section>
+      <Section id="plan" title="Plan" now={PLANS.find(({ id }) => id === account.plan)?.name}><Plans /></Section>
       <Section id="invite" title="Invite another business"><Invite /></Section>
       <Section id="ads" title="Instagram and Facebook ads"><MetaAds /></Section>
-      <Section id="sheet" title="Google Sheet"><GoogleSheet account={account} /></Section>
+      <Section id="sheet" title="Google Sheet" now={account.sheet ? 'Connected' : undefined}><GoogleSheet account={account} /></Section>
       <Section id="password" title="Password">
         {account.hasPassword ? <Password /> : <p>You sign in with Google. To use a password as well, sign out and choose “Forgot your password?”.</p>}
       </Section>
@@ -54,16 +59,22 @@ export default function SettingsPage() {
           {LEGAL_LINKS.map(({ to, label }) => <Link key={to} to={to} className="link">{label}</Link>)}
         </p>
       </Section>
+      </div>
     </>
   );
 }
 
-function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+/** Closed until tapped, so the page reads as a short menu. */
+function Section({ id, title, now, children }: { id: string; title: string; now?: string; children: ReactNode }) {
   return (
-    <section id={id} className="card p-5 mt-5 scroll-mt-5">
-      <h2 className="text-xl font-semibold mb-3">{title}</h2>
-      {children}
-    </section>
+    <details id={id} className="group border-b border-line last:border-b-0 scroll-mt-5">
+      <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-5 py-3 focus-visible:-outline-offset-2 [&::-webkit-details-marker]:hidden">
+        <h2 className="text-lg font-semibold shrink-0">{title}</h2>
+        <span className="min-w-0 flex-1 truncate text-right text-base text-slate-700">{now}</span>
+        <ChevronDown className="w-5 h-5 shrink-0 text-slate-500 group-open:rotate-180" aria-hidden="true" />
+      </summary>
+      <div className="px-5 pb-5 pt-1">{children}</div>
+    </details>
   );
 }
 

@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { FileUp } from 'lucide-react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { ChevronLeft, FileUp } from 'lucide-react';
 import { FormLink } from '@/components/FormLink';
+import { AddChoices, WAYS } from '@/components/AddChoices';
 import { MetaAds } from '@/components/MetaAds';
 import { Notice, Spinner } from '@/components/ui';
 import { api, apiUpload, errorText } from '@/lib/api';
@@ -10,20 +11,11 @@ import {
   guessColumnMapping, mapRowsToLeadsWithHeaders, normalizeStatus, parseCSV, phoneKey, RESOLVED_STATUSES, SOURCES,
   type ColumnMapping,
 } from '@/lib/csvParser';
+import { canPickContacts, pickContacts, separateNumbers } from '@/lib/contacts';
 import { formatSource } from '@/lib/display';
 import { isShortened } from '@/lib/phone';
 import { readUploadAsCsv } from '@/lib/spreadsheet';
 import type { ImportSummary } from '@/types';
-
-type Way = 'file' | 'paste' | 'sheet' | 'ads' | 'form' | 'one';
-const WAYS: { id: Way; label: string }[] = [
-  { id: 'file', label: 'File' },
-  { id: 'paste', label: 'Paste' },
-  { id: 'sheet', label: 'Google Sheet' },
-  { id: 'ads', label: 'Instagram and Facebook ads' },
-  { id: 'one', label: 'One person' },
-  { id: 'form', label: 'My form' },
-];
 
 /** A list that has been read but not added yet. */
 interface Draft {
@@ -41,7 +33,7 @@ export default function ImportPage() {
   // Kept here so nothing typed is lost when a list cannot be read.
   const [pasted, setPasted] = useState('');
   const [url, setUrl] = useState(account?.sheet?.url ?? '');
-  const [way, setWay] = useState<Way>(() => WAYS.find(({ id }) => id === params.get('way'))?.id ?? 'file');
+  const way = WAYS.find(({ id }) => id === params.get('way') && (id !== 'contacts' || canPickContacts()));
   const [draft, setDraft] = useState<Draft | null>(null);
   const [summary, setSummary] = useState<ImportSummary | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -68,6 +60,12 @@ export default function ImportPage() {
       add: (mapping) => apiUpload<ImportSummary>('/import', { csv, mapping }),
     });
   }
+
+  const readContacts = () =>
+    run('Opening your contacts…', async () => {
+      const csv = await pickContacts();
+      if (csv) review(csv, null);
+    });
 
   const readFile = (file: File) =>
     run('Reading your file…', async () => {
@@ -104,31 +102,35 @@ export default function ImportPage() {
   if (summary) return <Done summary={summary} onMore={() => { setSummary(null); setDraft(null); setPasted(''); }} />;
   if (draft) return <Review draft={draft} error={error} onBack={() => { setDraft(null); setError(null); }} onAdd={add} />;
 
+  if (!way) {
+    return (
+      <>
+        <h1 className="text-2xl font-semibold">Add people</h1>
+        <AddChoices />
+      </>
+    );
+  }
+
   return (
     <>
-      <h1 className="text-2xl font-semibold">Add people</h1>
-      <p className="mt-1 text-slate-700">Only a phone number is needed. A name, source, date and result make the list smarter.</p>
-      <div className="flex flex-wrap gap-x-1 mt-4 -mx-3" role="group" aria-label="How to add">
-        {WAYS.map(({ id, label }) => (
-          <button
-            key={id} aria-pressed={id === way}
-            onClick={() => { setWay(id); setError(null); }}
-            className={`shrink-0 min-h-11 px-3 font-medium border-b-[3px] ${id === way ? 'border-blue-600 text-blue-700' : 'border-transparent text-slate-700 hover:text-ink'}`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      <div className="mt-5 space-y-4">
+      <Link to="/add" onClick={() => setError(null)} className="-ml-1 inline-flex min-h-11 items-center gap-1 text-slate-700 hover:text-ink">
+        <ChevronLeft className="w-5 h-5" aria-hidden="true" />
+        Other ways to add
+      </Link>
+      <h1 className="mt-1 text-2xl font-semibold">{way.label}</h1>
+      <div className="mt-4 space-y-4">
         {error && <Notice tone="error">{error}</Notice>}
-        {way === 'file' && <FileWay onFile={(file) => void readFile(file)} />}
-        {way === 'paste' && (
-          <PasteWay text={pasted} setText={setPasted} onPaste={() => void run('Reading…', async () => review(pasted, null))} />
+        {way.id === 'contacts' && (
+          <button onClick={() => void readContacts()} className="btn-primary min-h-14 text-lg">Choose people</button>
         )}
-        {way === 'sheet' && <SheetWay url={url} setUrl={setUrl} onUrl={() => void readSheet(url)} />}
-        {way === 'ads' && <MetaAds />}
-        {way === 'one' && <OnePerson />}
-        {way === 'form' && account && <FormLink account={account} />}
+        {way.id === 'file' && <FileWay onFile={(file) => void readFile(file)} />}
+        {way.id === 'paste' && (
+          <PasteWay text={pasted} setText={setPasted} onPaste={() => void run('Reading…', async () => review(separateNumbers(pasted), null))} />
+        )}
+        {way.id === 'sheet' && <SheetWay url={url} setUrl={setUrl} onUrl={() => void readSheet(url)} />}
+        {way.id === 'ads' && <MetaAds />}
+        {way.id === 'one' && <OnePerson />}
+        {way.id === 'form' && account && <FormLink account={account} />}
       </div>
     </>
   );
@@ -144,8 +146,8 @@ function FileWay({ onFile }: { onFile: (file: File) => void }) {
       className={`block cursor-pointer rounded-xl border-2 border-dashed bg-white px-6 py-10 text-center focus-within:outline focus-within:outline-2 focus-within:outline-blue-600 ${over ? 'border-blue-600 bg-blue-50' : 'border-slate-400 hover:border-blue-600'}`}
     >
       <FileUp className="w-9 h-9 mx-auto text-blue-600" aria-hidden="true" />
-      <span className="mt-3 block text-lg font-semibold">Choose an Excel or CSV file</span>
-      <span className="block text-slate-700">or drop it here</span>
+      <span className="mt-3 block text-lg font-semibold">Choose your file</span>
+      <span className="hidden md:block text-slate-700">or drop it here</span>
       <input
         type="file" accept=".csv,.tsv,.txt,.xlsx,.xlsm,.xls" className="sr-only"
         onChange={(e) => {
@@ -162,8 +164,8 @@ function FileWay({ onFile }: { onFile: (file: File) => void }) {
 function PasteWay({ text, setText, onPaste }: { text: string; setText: (text: string) => void; onPaste: () => void }) {
   return (
     <form onSubmit={(e) => { e.preventDefault(); onPaste(); }}>
-      <label htmlFor="paste" className="field-label">Copy rows from Excel or Google Sheets and paste them here</label>
-      <textarea id="paste" rows={8} required value={text} onChange={(e) => setText(e.target.value)} placeholder={'Anjali, 98470 00000\nRahul, 98950 00000'} className="input-field" />
+      <label htmlFor="paste" className="field-label">One person on each line</label>
+      <textarea id="paste" rows={8} required value={text} onChange={(e) => setText(e.target.value)} placeholder={'Anjali 98470 00000\nRahul 98950 00000'} className="input-field" />
       <button disabled={!text.trim()} className="btn-primary mt-3">Check the list</button>
     </form>
   );
@@ -172,7 +174,6 @@ function PasteWay({ text, setText, onPaste }: { text: string; setText: (text: st
 function SheetWay({ url, setUrl, onUrl }: { url: string; setUrl: (url: string) => void; onUrl: () => void }) {
   return (
     <form onSubmit={(e) => { e.preventDefault(); onUrl(); }}>
-      <p className="mb-4">Connect the Sheet where your enquiries arrive. New rows join your list by themselves when you open LeadScore.</p>
       <ol className="list-decimal pl-6 mb-4 space-y-1">
         <li>In your Sheet, tap Share.</li>
         <li>Under General access, choose “Anyone with the link”.</li>
@@ -216,7 +217,7 @@ function OnePerson() {
   return (
     <form onSubmit={submit} className="space-y-4">
       {error && <Notice tone="error">{error}</Notice>}
-      {added && <Notice tone="success">{added} is on your list.</Notice>}
+      {added && <Notice tone="success">{added} is on your list. <Link to="/" className="font-semibold underline underline-offset-4">See today’s list</Link></Notice>}
       <div>
         <label htmlFor="new-phone" className="field-label">Phone</label>
         <input id="new-phone" type="tel" required maxLength={30} value={form.phone} onChange={set('phone')} className="input-field" />

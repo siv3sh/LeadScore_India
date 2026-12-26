@@ -22,6 +22,7 @@ export default function ResultsPage() {
 
   const { contacted, sales, saleValue } = results;
   const sources = results.sources.map((s) => ({ ...s, rate: s.bought / s.total })).sort((a, b) => b.rate - a.rate);
+  const nothingYet = contacted === 0 && sources.length === 0;
   const bestRate = Math.max(...sources.map((s) => s.rate), 0.01);
   const report =
     `Our month so far: ${contacted.toLocaleString('en-IN')} ${contacted === 1 ? 'person' : 'people'} contacted, ` +
@@ -42,7 +43,7 @@ export default function ResultsPage() {
         </a>
       )}
 
-      <section className="mt-10">
+      {!nothingYet && <><section className="mt-10">
         <h2 className="text-xl font-semibold">Where your buyers come from</h2>
         {sources.length === 0 ? (
           <p className="mt-2 text-slate-700">Mark who bought and who did not, and this shows which sources are worth your money.</p>
@@ -69,7 +70,7 @@ export default function ResultsPage() {
           </>
         )}
       </section>
-      <SourceCosts />
+      <SourceCosts /></>}
     </>
   );
 }

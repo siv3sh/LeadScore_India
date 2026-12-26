@@ -63,7 +63,7 @@ export function PersonCard({ lead, account, onContact, onSkip }: PersonCardProps
           {message}
         </p>
         <label className="mt-2 flex items-center gap-2 text-base text-slate-700">
-          Message
+          Change message
           <select
             value={template}
             onChange={(e) => setTemplate(e.target.value as WaTemplateId)}
@@ -213,7 +213,7 @@ export function OutcomeCard({ lead, via, onOutcome, onWaiting, onCancel }: Outco
           </button>
         ) : (
           <button onClick={onWaiting} className="btn-secondary min-h-14">
-            Sent, waiting
+            No reply yet
           </button>
         )}
         <button onClick={() => setStep('later')} className="btn-secondary min-h-14">
@@ -234,7 +234,7 @@ export function OutcomeCard({ lead, via, onOutcome, onWaiting, onCancel }: Outco
           ? 'That was the third try, so they will not come back on their own.'
           : via === 'call'
             ? 'With no answer, they come back tomorrow.'
-            : 'If they do not reply, they come back in 2 days.'}
+            : 'With no reply, they come back in 2 days.'}
       </p>
       {onCancel && (
         <button onClick={onCancel} className="mt-1 min-h-11 underline underline-offset-4">

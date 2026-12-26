@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { AddChoices } from '@/components/AddChoices';
 import { OutcomeCard, PersonCard, displayName, historyText } from '@/components/PersonCard';
 import { ReminderOffer } from '@/components/Reminder';
 import { Notice, Spinner, Tally } from '@/components/ui';
@@ -318,22 +319,12 @@ function FirstRun({ onSample }: { onSample: () => Promise<void> }) {
 
   return (
     <section>
-      <h1 className="text-3xl font-semibold leading-tight">Add your enquiries to get today’s list</h1>
-      <p className="mt-3 text-slate-700">
-        Names and phone numbers are enough. Old enquiries that never bought are a good place to start.
-      </p>
+      <h1 className="text-3xl font-semibold leading-tight">Where are your enquiries now?</h1>
       {error && <div className="mt-4"><Notice tone="error">{error}</Notice></div>}
-      <div className="mt-6 flex flex-wrap gap-3">
-        <Link to="/add" className="btn-primary min-h-14 text-lg">
-          Add my list
-        </Link>
-        <button onClick={() => void addSample()} disabled={busy} className="btn-secondary min-h-14 text-lg">
-          {busy ? 'Adding…' : 'Try with sample people'}
-        </button>
-      </div>
-      <p className="mt-5">
-        <Link to="/add?way=ads" className="link">My enquiries come from Instagram or Facebook ads</Link>
-      </p>
+      <AddChoices />
+      <button onClick={() => void addSample()} disabled={busy} className="btn-secondary mt-5 min-h-14 w-full">
+        {busy ? 'Adding…' : 'Just show me with sample people'}
+      </button>
     </section>
   );
 }

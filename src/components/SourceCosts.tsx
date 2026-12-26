@@ -32,6 +32,7 @@ export function SourceCosts() {
   const [costs, setCosts] = useState<CostsView | null>(null);
   const [source, setSource] = useState('');
   const [amount, setAmount] = useState('');
+  const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -59,6 +60,7 @@ export function SourceCosts() {
       setCosts(await api<CostsView>('/costs', { method: 'PUT', body: { month, source, amount: Number(amount) } }));
       setSource('');
       setAmount('');
+      setAdding(false);
       setError(null);
     } catch (err) {
       setError(errorText(err));
@@ -70,7 +72,6 @@ export function SourceCosts() {
   return (
     <section className="mt-10">
       <h2 className="text-xl font-semibold">What each buyer cost you</h2>
-      <p className="mt-1 text-slate-700">Enter what you paid for leads or ads. It is compared with the people who enquired in that month.</p>
       <label htmlFor="cost-month" className="field-label mt-4">Month</label>
       <select
         id="cost-month" value={month} disabled={busy} className="input-field sm:w-64"
@@ -98,7 +99,13 @@ export function SourceCosts() {
         <p className="mt-2 text-base text-slate-700">This month is not over, and some of these people may still buy.</p>
       )}
 
-      <form onSubmit={save} className="card p-5 mt-4 space-y-4">
+      {!adding && (
+        <>
+          {error && <div className="mt-4"><Notice tone="error">{error}</Notice></div>}
+          <button onClick={() => setAdding(true)} className="btn-secondary mt-4">Add what you paid</button>
+        </>
+      )}
+      {adding && <form onSubmit={save} className="card p-5 mt-4 space-y-4">
         <div className="grid sm:grid-cols-2 gap-4">
           <div>
             <label htmlFor="cost-source" className="field-label">Who you paid</label>
@@ -118,7 +125,7 @@ export function SourceCosts() {
         <p className="text-base text-slate-700">For a yearly package, enter one month’s share. Enter 0 to remove a cost.</p>
         {error && <Notice tone="error">{error}</Notice>}
         <button disabled={busy || !shown} className="btn-primary">Save cost</button>
-      </form>
+      </form>}
     </section>
   );
 }
