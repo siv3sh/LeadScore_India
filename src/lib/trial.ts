@@ -1,8 +1,8 @@
 import type { Account } from '../types/index.js';
 
-export const TRIAL_DAYS = 14;
+export const TRIAL_DAYS = 30;
 /** For a business that joins through another customer's invite link. */
-export const INVITED_TRIAL_DAYS = 30;
+export const INVITED_TRIAL_DAYS = 45;
 
 export interface TrialState {
   active: boolean;

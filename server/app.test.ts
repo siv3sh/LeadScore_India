@@ -491,8 +491,8 @@ describe.skipIf(!uri)('API', () => {
       const { data } = await browser()<Account>('POST', '/auth/signup', { email, password: 'long-enough-1', businessName: 'S', invite });
       return Math.round((Date.parse(data.trialEndsAt!) - Date.now()) / 864e5);
     };
-    expect(await join('b@shop.in', code)).toBe(30);
-    expect(await join('c@shop.in', { $ne: null })).toBe(14);
+    expect(await join('b@shop.in', code)).toBe(45);
+    expect(await join('c@shop.in', { $ne: null })).toBe(30);
     expect((await call<{ joined: number }>('POST', '/invite', {})).data.joined).toBe(1);
   });
 
@@ -587,7 +587,7 @@ describe.skipIf(!uri)('API', () => {
       expect(first.to).toBe('/');
       const me = (await first.call<Account>('GET', '/me')).data;
       expect(me).toMatchObject({ email: 'a@shop.in', businessName: '', hasPassword: false });
-      expect(Math.round((Date.parse(me.trialEndsAt!) - Date.now()) / 864e5)).toBe(30);
+      expect(Math.round((Date.parse(me.trialEndsAt!) - Date.now()) / 864e5)).toBe(45);
       claims.email = 'renamed@shop.in';
       const again = await google();
       expect((await again.call<Account>('GET', '/me')).data.email).toBe('a@shop.in');
