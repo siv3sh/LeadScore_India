@@ -16,13 +16,18 @@ export async function pickContacts(): Promise<string | null> {
   return rows.length > 0 ? `name,phone\n${rows.join('\n')}` : null;
 }
 
+const NUMBER = /\+?\d(?:[\s-]?\d){9,13}/;
+
+/** The phone number inside something copied from a chat. */
+export const numberIn = (text: string) => NUMBER.exec(text)?.[0] ?? null;
+
 /** "Anjali 98470 00000", the way people write in notes and chats, as a name and a number. */
 export function separateNumbers(text: string): string {
   if (/[,;\t|]/.test(text)) return text;
   return text
     .split(/\r?\n/)
     .map((line) => {
-      const found = /\+?\d(?:[\s-]?\d){9,13}/.exec(line);
+      const found = NUMBER.exec(line);
       if (!found) return line;
       const name = (line.slice(0, found.index) + line.slice(found.index + found[0].length)).replace(/^[\s:.-]+|[\s:.-]+$/g, '');
       return `${name},${found[0]}`;

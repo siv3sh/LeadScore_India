@@ -12,8 +12,8 @@ import {
   guessColumnMapping, mapRowsToLeadsWithHeaders, normalizeStatus, parseCSV, phoneKey, RESOLVED_STATUSES, SOURCES,
   type ColumnMapping,
 } from '@/lib/csvParser';
-import { canPickContacts, pickContacts, separateNumbers } from '@/lib/contacts';
-import { formatSource } from '@/lib/display';
+import { canPickContacts, numberIn, pickContacts, separateNumbers } from '@/lib/contacts';
+import { formatSource, inDays, shortDate } from '@/lib/display';
 import { isShortened } from '@/lib/phone';
 import { readUploadAsCsv } from '@/lib/spreadsheet';
 import type { ImportSummary } from '@/types';
@@ -131,6 +131,7 @@ export default function ImportPage() {
         {way.id === 'sheet' && <SheetWay url={url} setUrl={setUrl} onUrl={() => void readSheet(url)} />}
         {way.id === 'ads' && <MetaAds />}
         {way.id === 'one' && <OnePerson />}
+        {way.id === 'chat' && <FromChat />}
         {way.id === 'form' && account && <FormLink account={account} />}
       </div>
     </>
@@ -239,6 +240,100 @@ function OnePerson() {
         <input id="new-note" maxLength={1000} value={form.note} onChange={set('note')} placeholder="What they asked for" className="input-field" />
       </div>
       <button disabled={busy} className="btn-primary">Add person</button>
+    </form>
+  );
+}
+
+function Choice<T extends string | number>({ label, options, value, onChange }: {
+  label: string;
+  options: { value: T; label: string }[];
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <div role="group" aria-label={label}>
+      <p className="field-label" aria-hidden="true">{label}</p>
+      <div className="flex flex-wrap gap-2">
+        {options.map((option) => (
+          <button
+            key={option.value} type="button" aria-pressed={option.value === value} onClick={() => onChange(option.value)}
+            className={option.value === value ? 'btn-primary' : 'btn-secondary'}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const CHATS = ['whatsapp', 'ig', 'fb'].map((source) => ({ value: source, label: formatSource(source) }));
+const WHEN = [{ value: 0, label: 'Today' }, { value: 1, label: 'Tomorrow' }, { value: 3, label: 'In 3 days' }, { value: 7, label: 'In a week' }];
+
+/** For the owner copying from a chat, so the number comes first and nothing else is needed. */
+function FromChat() {
+  const { refresh } = useAuth();
+  const empty = { phone: '', name: '', note: '' };
+  const [form, setForm] = useState(empty);
+  const [source, setSource] = useState('whatsapp');
+  const [days, setDays] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [added, setAdded] = useState<string | null>(null);
+  const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
+    setForm({ ...form, [key]: e.target.value });
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    setAdded(null);
+    try {
+      await api('/people', { method: 'POST', body: { ...form, source, days } });
+      const who = form.name.trim() || form.phone;
+      setAdded(days === 0 ? `${who} is on your list.` : `${who} will be on your Today list on ${shortDate(inDays(days))}.`);
+      setForm(empty);
+      setDays(0);
+      await refresh();
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-4">
+      {error && <Notice tone="error">{error}</Notice>}
+      {added && <Notice tone="success">{added} <Link to="/" className="font-semibold underline underline-offset-4">See today’s list</Link></Notice>}
+      <Choice label="Where did they message you?" options={CHATS} value={source} onChange={setSource} />
+      <div>
+        <label htmlFor="chat-phone" className="field-label">Phone</label>
+        <input
+          id="chat-phone" type="tel" required maxLength={30} value={form.phone} onChange={set('phone')}
+          onPaste={(e) => {
+            const phone = numberIn(e.clipboardData.getData('text'));
+            if (!phone) return;
+            e.preventDefault();
+            setForm({ ...form, phone });
+          }}
+          placeholder="Paste or type the number" className="input-field"
+          aria-describedby={source === 'whatsapp' ? undefined : 'chat-phone-help'}
+        />
+        {source !== 'whatsapp' && (
+          <p id="chat-phone-help" className="mt-2 text-base text-slate-700">{formatSource(source)} does not show numbers. Ask for it in the chat.</p>
+        )}
+      </div>
+      <div>
+        <label htmlFor="chat-name" className="field-label">Name (optional)</label>
+        <input id="chat-name" maxLength={120} value={form.name} onChange={set('name')} className="input-field" />
+      </div>
+      <div>
+        <label htmlFor="chat-note" className="field-label">What do they want? (optional)</label>
+        <input id="chat-note" maxLength={1000} value={form.note} onChange={set('note')} placeholder="Blue sofa" className="input-field" />
+      </div>
+      <Choice label="When should you follow up?" options={WHEN} value={days} onChange={setDays} />
+      <button disabled={busy} className="btn-primary min-h-14 text-lg">Add person</button>
     </form>
   );
 }

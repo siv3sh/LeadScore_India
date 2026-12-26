@@ -322,7 +322,7 @@ const isDuplicate = (err: unknown) => err instanceof MongoServerError && err.cod
 export async function addLead(
   user: UserDoc,
   input: { name: string; phone: string; city: string; source: string; note: string },
-  { rank = true, arrived = false } = {}
+  { rank = true, arrived = false, days = 0 } = {}
 ): Promise<LeadView> {
   const key = phoneKey(input.phone);
   const phone = cleanPhone(input.phone);
@@ -352,6 +352,7 @@ export async function addLead(
   );
   lead.note = input.note;
   if (arrived) lead.arrivedAt = lead.createdAt;
+  if (days > 0) Object.assign(lead, { status: 'contacted', state: 'waiting', followUpAt: morningIn(days), planned: true });
   await collection.deleteMany({ userId: user._id, demo: true });
   try {
     await collection.insertOne(lead);

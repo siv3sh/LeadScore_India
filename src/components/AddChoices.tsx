@@ -1,15 +1,16 @@
-import { ChevronRight, ClipboardPaste, Contact, FileSpreadsheet, Megaphone, QrCode, Table2, UserPlus } from 'lucide-react';
+import { ChevronRight, ClipboardPaste, Contact, FileSpreadsheet, Megaphone, MessageCircle, QrCode, Table2, UserPlus } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/lib/auth';
 import { canPickContacts } from '@/lib/contacts';
 
-export type Way = 'contacts' | 'one' | 'file' | 'paste' | 'sheet' | 'ads' | 'form';
+export type Way = 'contacts' | 'one' | 'chat' | 'file' | 'paste' | 'sheet' | 'ads' | 'form';
 
 export const WAYS: { id: Way; label: string; hint: string; icon: typeof UserPlus }[] = [
   { id: 'contacts', label: 'Phone contacts', hint: 'Pick people saved on this phone', icon: Contact },
   { id: 'one', label: 'Type a name and number', hint: 'For someone who called or walked in', icon: UserPlus },
+  { id: 'chat', label: 'From a chat', hint: 'Someone who messaged on WhatsApp or Instagram', icon: MessageCircle },
   { id: 'file', label: 'Excel file', hint: 'Any list with phone numbers in it', icon: FileSpreadsheet },
-  { id: 'paste', label: 'Copy and paste', hint: 'Names and numbers from your notes or a chat', icon: ClipboardPaste },
+  { id: 'paste', label: 'Copy and paste', hint: 'Many names and numbers at once', icon: ClipboardPaste },
   { id: 'ads', label: 'Instagram and Facebook ads', hint: 'New leads come in by themselves', icon: Megaphone },
   { id: 'sheet', label: 'Google Sheet', hint: 'New rows come in by themselves', icon: Table2 },
   { id: 'form', label: 'I have no list yet', hint: 'Get a link and QR code people can fill in', icon: QrCode },

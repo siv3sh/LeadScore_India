@@ -1,12 +1,7 @@
 import { useState } from 'react';
-import { daysUntil, inMonths, shortDate } from '@/lib/display';
+import { daysUntil, inDays, inMonths, shortDate } from '@/lib/display';
 import type { Outcome } from '@/types';
 
-const inDays = (days: number) => {
-  const date = new Date();
-  date.setDate(date.getDate() + days);
-  return date;
-};
 const asInput = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 /** The usual gaps, each with the date it lands on. */

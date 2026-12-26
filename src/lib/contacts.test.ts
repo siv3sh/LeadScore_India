@@ -1,11 +1,19 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { canPickContacts, pickContacts, separateNumbers } from './contacts';
+import { canPickContacts, numberIn, pickContacts, separateNumbers } from './contacts';
 import { guessColumnMapping, mapRowsToLeadsWithHeaders, parseCSV } from './csvParser';
 
 const read = (text: string) => {
   const { headers, rows } = parseCSV(text);
   return mapRowsToLeadsWithHeaders(headers, rows, guessColumnMapping(headers, rows)).map(({ name, phone }) => [name, phone.replace(/\D/g, '')]);
 };
+
+describe('a number copied from a chat', () => {
+  it('is found among the other words', () => {
+    expect(numberIn('[10:22, 12/05/2026] +91 98470 00000: Do you have a blue sofa?')).toBe('+91 98470 00000');
+    expect(numberIn(' 98470-11111 ')).toBe('98470-11111');
+    expect(numberIn('Blue sofa')).toBeNull();
+  });
+});
 
 describe('names and numbers from notes', () => {
   it('are separated however they were written', () => {

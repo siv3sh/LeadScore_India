@@ -355,9 +355,16 @@ function personFields(body: Body) {
   };
 }
 
+function daysAhead(value: unknown): number {
+  const days = Number(value);
+  if (!Number.isInteger(days) || days < 1 || days > 365) throw new UserError('Choose when to follow up.');
+  return days;
+}
+
 app.post('/people', async (c) => {
   const body = await readBody(c);
-  return c.json(await people.addLead(c.var.user, { ...personFields(body), source: text(body.source, 60) }));
+  const days = body.days ? daysAhead(body.days) : 0;
+  return c.json(await people.addLead(c.var.user, { ...personFields(body), source: text(body.source, 60) }, { days }));
 });
 
 app.get('/people/export', (c) => {
@@ -417,9 +424,7 @@ function readOutcome(body: Body): Outcome {
       return { type: 'bought', amount: Math.round(amount) };
     }
     case 'later': {
-      const days = Number(body.days);
-      if (!Number.isInteger(days) || days < 1 || days > 365) throw new UserError('Choose when to follow up.');
-      return { type: 'later', days, note: text(body.note, 300) };
+      return { type: 'later', days: daysAhead(body.days), note: text(body.note, 300) };
     }
     case 'not_interested':
     case 'junk':

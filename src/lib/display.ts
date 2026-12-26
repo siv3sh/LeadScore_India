@@ -83,6 +83,12 @@ export function daysUntil(date: string, now = new Date()): number {
   return Math.round((Date.UTC(year, month - 1, day) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
 }
 
+export function inDays(days: number): Date {
+  const date = new Date();
+  date.setDate(date.getDate() + days);
+  return date;
+}
+
 /** The same day of the month, or its last day when that month is shorter. */
 export function inMonths(months: number, now = new Date()): Date {
   const lastDay = new Date(now.getFullYear(), now.getMonth() + months + 1, 0).getDate();

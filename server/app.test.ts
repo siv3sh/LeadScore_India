@@ -506,6 +506,22 @@ describe.skipIf(!uri)('API', () => {
     expect((await later()).data).toMatchObject({ note: 'Wants a discount\nBlue sofa', state: 'waiting' });
   });
 
+  it('adds someone from a chat for the day the owner picks', async () => {
+    const call = await signedUp();
+    const add = (n: number, days?: unknown) => call<LeadView>('POST', '/people', { name: `P${n}`, phone: phone(n), source: 'ig', note: 'Blue sofa', days });
+    expect((await add(1, 0)).data).toMatchObject({ state: 'ready', source: 'ig', planned: false });
+    expect((await add(2, 3)).data).toMatchObject({ state: 'waiting', planned: true, note: 'Blue sofa' });
+    expect((await today(call)).people.map(({ name }) => name)).toEqual(['P1']);
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 3 * 86400000 });
+    try {
+      expect((await today(call)).people.map(({ name }) => name)).toContain('P2');
+    } finally {
+      vi.useRealTimers();
+    }
+    for (const days of [-1, 1.5, 366, 'soon']) expect((await add(3, days)).status).toBe(400);
+    expect((await add(3)).status).toBe(200);
+  });
+
   it('saves a sample person whose number is left alone', async () => {
     const call = await signedUp();
     await call('POST', '/people/sample', {});
