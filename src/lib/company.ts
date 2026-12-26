@@ -30,7 +30,7 @@ export const COMPANY = {
     pincode: '679122',
     country: 'India',
   },
-  supportEmail: 'hello@sivesh-pb.com',
+  supportEmail: 'hello@nuential.com',
   /** Razorpay expects a reachable number for customer disputes. */
   supportPhone: '+91 79078 40071',
   gstin: GSTIN,
