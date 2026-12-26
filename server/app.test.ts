@@ -506,6 +506,38 @@ describe.skipIf(!uri)('API', () => {
     expect((await later()).data).toMatchObject({ note: 'Wants a discount\nBlue sofa', state: 'waiting' });
   });
 
+  it('saves a sample person whose number is left alone', async () => {
+    const call = await signedUp();
+    await call('POST', '/people/sample', {});
+    const { id, name, phone: number } = (await today(call)).people[0];
+    const edit = (phone: string) => call<LeadView>('PATCH', `/people/${id}`, { name, phone, city: 'Kochi', note: 'Hello' });
+    expect((await edit(number)).data).toMatchObject({ note: 'Hello', phone: number });
+    expect((await edit('0000')).status).toBe(400);
+  });
+
+  it('brings someone back on the chosen day, first and with fresh tries', async () => {
+    const call = await signedUp();
+    for (let i = 1; i <= 3; i++) await call('POST', '/people', { name: `P${i}`, phone: phone(i) });
+    const ids = Object.fromEntries((await today(call)).people.map((p) => [p.name, p.id]));
+    // P1 is only waiting for a reply. P2 has used up every try, then agrees a day. P3 is never contacted.
+    await call('POST', `/people/${ids.P1}/contact`, { via: 'call' });
+    for (let i = 0; i < 3; i++) await call('POST', `/people/${ids.P2}/contact`, { via: 'call' });
+    const { data } = await call<LeadView>('POST', `/people/${ids.P2}/outcome`, { type: 'later', days: 60 });
+    expect(data).toMatchObject({ planned: true, state: 'waiting', attempts: 0 });
+    await call('POST', `/people/${ids.P3}/outcome`, { type: 'later', days: 60 });
+    expect((await today(call)).people).toEqual([]);
+
+    const leads = db().collection('leads');
+    await leads.updateOne({ name: 'P1' }, { $set: { followUpAt: new Date(0) } });
+    await leads.updateMany({ planned: true }, { $set: { followUpAt: new Date() } });
+    const { people } = await today(call);
+    expect(people.map((p) => p.planned)).toEqual([true, true, false]);
+    expect(people.find((p) => p.name === 'P3')!.lastContactedAt).toBeNull();
+
+    expect((await call<LeadView>('POST', `/people/${ids.P2}/contact`, { via: 'call' })).data).toMatchObject({ state: 'waiting', planned: false });
+    expect((await call<LeadView>('POST', `/people/${ids.P2}/undo`, {})).data.planned).toBe(true);
+  });
+
   it('makes a working test account for every role, and can reset them', async () => {
     const { seedTestAccounts } = await import('./seed.js');
     await seedTestAccounts('blue sofa 42');

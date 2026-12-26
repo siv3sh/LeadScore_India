@@ -67,6 +67,7 @@ function toView(lead: LeadDoc): LeadView {
     status: lead.status,
     state: lead.state,
     followUpAt: lead.followUpAt?.toISOString() ?? null,
+    planned: lead.planned ?? false,
     lastContactedAt: lead.lastContactedAt?.toISOString() ?? null,
     lastVia: lead.lastVia,
     attempts: lead.attempts,
@@ -151,7 +152,7 @@ function freshProgress(status: LeadStatus): LeadProgress {
   return {
     status,
     state: isClosed(status) ? 'done' : 'ready',
-    followUpAt: null,
+    followUpAt: null, planned: false,
     lastContactedAt: null,
     lastVia: null,
     attempts: 0,
@@ -472,7 +473,8 @@ export async function getToday(user: UserDoc, extra: number): Promise<TodayView>
     collection.find({ userId, state: 'ready', enquiredAt: { $gte: today } }).sort({ enquiredAt: -1 }).limit(goal).toArray(),
     collection
       .find({ userId, state: 'waiting', followUpAt: { $lt: tomorrow } })
-      .sort({ followUpAt: 1 })
+      // Days the owner picked come before the automatic ones.
+      .sort({ planned: -1, followUpAt: 1 })
       .limit(MAX_DUE)
       .toArray(),
     collection.find({ userId, state: 'ready' }).sort({ score: -1, enquiredAt: -1, _id: 1 }).limit(goal).toArray(),
@@ -498,8 +500,8 @@ export async function getToday(user: UserDoc, extra: number): Promise<TodayView>
 }
 
 function progressOf(lead: LeadDoc): LeadProgress {
-  const { status, state, followUpAt, lastContactedAt, lastVia, attempts, closedAt, saleAmount } = lead;
-  return { status, state, followUpAt, lastContactedAt, lastVia, attempts, closedAt, saleAmount };
+  const { status, state, followUpAt, planned = false, lastContactedAt, lastVia, attempts, closedAt, saleAmount } = lead;
+  return { status, state, followUpAt, planned, lastContactedAt, lastVia, attempts, closedAt, saleAmount };
 }
 
 async function findLead(user: UserDoc, id: ObjectId): Promise<LeadDoc> {
@@ -534,6 +536,7 @@ export async function recordContact(user: UserDoc, id: ObjectId, via: 'whatsapp'
     status: lastTry ? 'no_response' : 'contacted',
     state: lastTry ? 'done' : 'waiting',
     followUpAt: lastTry ? null : morningIn(FOLLOW_UP_DAYS),
+    planned: false,
   });
 }
 
@@ -554,6 +557,7 @@ export async function recordOutcome(user: UserDoc, id: ObjectId, outcome: Outcom
         status: 'no_response',
         state: lastTry ? 'done' : 'waiting',
         followUpAt: lastTry ? null : morningIn(1),
+        planned: false,
       });
     }
     case 'later':
@@ -562,7 +566,9 @@ export async function recordOutcome(user: UserDoc, id: ObjectId, outcome: Outcom
         ...(outcome.note && !lead.note.startsWith(outcome.note) && {
           note: [outcome.note, lead.note].filter(Boolean).join('\n').slice(0, 1000),
         }),
-        status: 'contacted', state: 'waiting', followUpAt: morningIn(outcome.days), closedAt: null, saleAmount: null,
+        status: 'contacted', state: 'waiting', followUpAt: morningIn(outcome.days), planned: true,
+        // An agreed day is a fresh start, so earlier unanswered tries no longer count.
+        attempts: 0, closedAt: null, saleAmount: null,
       });
     case 'reopen':
       return saveProgress(lead, freshProgress('new'));
@@ -622,7 +628,8 @@ export async function editLead(
   changes: { name: string; phone: string; city: string; note: string }
 ): Promise<LeadView> {
   const lead = await findLead(user, id);
-  const key = phoneKey(changes.phone);
+  // Sample people have numbers that would not pass as real ones.
+  const key = changes.phone === lead.phone ? lead.phoneKey : phoneKey(changes.phone);
   if (!key) throw new UserError('Enter a 10-digit phone number.');
   const collection = await leads();
   if (key !== lead.phoneKey && (await collection.findOne({ userId: user._id, phoneKey: key }))) {

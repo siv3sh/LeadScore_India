@@ -24,9 +24,10 @@ const OLD_ENQUIRY_MS = 30 * 86400000;
 
 /** The message that fits where things stand, so nobody has to choose one. */
 export function suggestedTemplate(
-  lead: Pick<LeadView, 'attempts' | 'lastVia' | 'enquiredAt'>,
+  lead: Pick<LeadView, 'attempts' | 'lastVia' | 'enquiredAt' | 'planned'>,
   hasOwnMessage: boolean
 ): WaTemplateId {
+  if (lead.planned) return 'follow_up';
   if (lead.attempts > 0) return lead.lastVia === 'call' ? 'missed_call' : 'soft_nudge';
   if (hasOwnMessage) return 'custom';
   const age = lead.enquiredAt ? Date.now() - Date.parse(lead.enquiredAt) : null;

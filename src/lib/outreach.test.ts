@@ -24,7 +24,7 @@ describe('whatsappTemplateMessage', () => {
 });
 
 describe('suggestedTemplate', () => {
-  const lead = { attempts: 0, lastVia: null, enquiredAt: new Date().toISOString() };
+  const lead = { planned: false, attempts: 0, lastVia: null, enquiredAt: new Date().toISOString() };
   it('fits the message to what has happened so far', () => {
     expect(suggestedTemplate(lead, false)).toBe('new_enquiry');
     expect(suggestedTemplate({ ...lead, enquiredAt: new Date(Date.now() - 9 * 864e5).toISOString() }, false)).toBe('follow_up');
@@ -33,5 +33,6 @@ describe('suggestedTemplate', () => {
     expect(suggestedTemplate({ ...lead, enquiredAt: '2020-01-01T00:00:00.000Z' }, false)).toBe('soft_nudge');
     expect(suggestedTemplate({ ...lead, attempts: 1, lastVia: 'call' }, true)).toBe('missed_call');
     expect(suggestedTemplate({ ...lead, attempts: 1, lastVia: 'whatsapp' }, true)).toBe('soft_nudge');
+    expect(suggestedTemplate({ ...lead, planned: true }, true)).toBe('follow_up');
   });
 });

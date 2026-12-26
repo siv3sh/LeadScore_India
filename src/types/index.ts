@@ -41,6 +41,8 @@ export interface LeadView {
   status: 'new' | 'contacted' | 'no_response' | 'won' | 'lost' | 'junk';
   state: LeadState;
   followUpAt: string | null;
+  /** The owner picked that day. */
+  planned: boolean;
   lastContactedAt: string | null;
   lastVia: 'whatsapp' | 'call' | null;
   attempts: number;

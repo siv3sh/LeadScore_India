@@ -6,6 +6,7 @@ import { ReminderOffer } from '@/components/Reminder';
 import { DoneCount, Morning } from '@/components/Shop';
 import { Avatar, Notice, Spinner } from '@/components/ui';
 import { api, ApiError, errorText } from '@/lib/api';
+import { relativeDay, shortDate } from '@/lib/display';
 import { useAuth } from '@/lib/auth';
 import { loadUnanswered, rememberUnanswered, type Contacted } from '@/lib/unanswered';
 import type { ImportSummary, LeadView, Outcome, TodayView } from '@/types';
@@ -26,7 +27,7 @@ function outcomeText(lead: LeadView, outcome: Outcome): string {
     case 'no_answer':
       return lead.attempts >= 3 ? `${name} did not answer three times` : `${name} comes back tomorrow`;
     case 'later':
-      return `${name} comes back ${outcome.days === 1 ? 'tomorrow' : `in ${outcome.days} days`}`;
+      return `${name} comes back ${outcome.days === 1 || !lead.followUpAt ? 'tomorrow' : `on ${shortDate(new Date(lead.followUpAt))}`}`;
     case 'reopen':
       return `${name} is back on the list`;
   }
@@ -39,7 +40,7 @@ export default function TodayPage() {
   const [extra, setExtra] = useState(0);
   /** Set while asking how a call or message went. */
   const [contacted, setContacted] = useState<Contacted | null>(() => loadUnanswered(account?.email));
-  const [undo, setUndo] = useState<{ lead: LeadView; text: string } | null>(null);
+  const [undo, setUndo] = useState<{ lead: LeadView; text: string; wasContacted: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const sheetChecked = useRef(false);
   const loadedAt = useRef(0);
@@ -126,7 +127,7 @@ export default function TodayPage() {
       await savingContact.current;
       const updated = await api<LeadView>(`/people/${lead.id}/outcome`, { method: 'POST', body: outcome });
       advance(lead);
-      setUndo({ lead: updated, text: outcomeText(updated, outcome) });
+      setUndo({ lead: updated, text: outcomeText(updated, outcome), wasContacted: contacted !== null });
     } catch (err) {
       failed(err);
     } finally {
@@ -159,12 +160,13 @@ export default function TodayPage() {
     setError(errorText(err));
   }
 
-  async function undoLast(lead: LeadView) {
+  async function undoLast({ lead, wasContacted }: { lead: LeadView; wasContacted: boolean }) {
     setUndo(null);
     try {
       const restored = await api<LeadView>(`/people/${lead.id}/undo`, { method: 'POST', body: {} });
       setView((v) => v && { ...v, people: [restored, ...v.people] });
-      setContacted({ lead: restored, via: restored.lastVia ?? 'whatsapp', canCancel: false });
+      // Put away without a call or message, so there is nothing to ask about.
+      if (wasContacted) setContacted({ lead: restored, via: restored.lastVia ?? 'whatsapp', canCancel: false });
     } catch (err) {
       setError(errorText(err));
     }
@@ -221,6 +223,7 @@ export default function TodayPage() {
             lead={next}
             account={account}
             onContact={(via) => void contact(next, via)}
+            onLater={(outcome) => void finish(next, outcome)}
             onSkip={rest.length > 0 ? () => skip(next) : undefined}
           />
         ) : (
@@ -247,7 +250,7 @@ export default function TodayPage() {
                   <Avatar name={displayName(lead)} />
                   <span className="min-w-0">
                     <span className="block truncate font-semibold">{displayName(lead)}</span>
-                    <span className="block text-base text-slate-700">{historyText(lead)}</span>
+                    <span className="block text-base text-slate-700">{lead.planned && lead.followUpAt ? `You chose ${relativeDay(lead.followUpAt)}` : historyText(lead)}</span>
                   </span>
                 </button>
               </li>
@@ -263,7 +266,7 @@ export default function TodayPage() {
           className="fixed inset-x-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] md:bottom-6 md:left-auto md:right-6 md:w-96 z-30 flex items-center justify-between gap-4 rounded-2xl bg-ink text-white pl-4 pr-1 py-1 shadow-xl"
         >
           <span>{undo.text}</span>
-          <button onClick={() => void undoLast(undo.lead)} className="min-h-11 px-3 font-semibold underline underline-offset-4">
+          <button onClick={() => void undoLast(undo)} className="min-h-11 px-3 font-semibold underline underline-offset-4">
             Undo
           </button>
         </div>

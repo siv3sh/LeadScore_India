@@ -15,7 +15,7 @@ const PAID = PLANS.filter((plan) => plan.price > 0);
 
 function demoPerson(person: Pick<LeadView, 'name' | 'city' | 'source' | 'reason'>, daysAgo: number): LeadView {
   return {
-    ...person, id: person.name, phone: '', note: '', status: 'new', state: 'ready', followUpAt: null,
+    ...person, id: person.name, phone: '', note: '', status: 'new', state: 'ready', followUpAt: null, planned: false,
     enquiredAt: new Date(Date.now() - daysAgo * 86400000).toISOString(),
     lastContactedAt: null, lastVia: null, attempts: 0, closedAt: null, saleAmount: null, priority: 'high', demo: true,
   };

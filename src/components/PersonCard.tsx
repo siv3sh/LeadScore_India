@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Lightbulb, MessageCircle, Phone } from 'lucide-react';
+import { CalendarClock, CalendarCheck, Lightbulb, MessageCircle, Phone } from 'lucide-react';
+import { LaterCard } from '@/components/Later';
 import { Select } from '@/components/Select';
 import { Avatar } from '@/components/ui';
-import { daysUntil, formatINR, formatSource, relativeDay, telLink, whatsappHref } from '@/lib/display';
+import { formatINR, formatSource, relativeDay, shortDate, telLink, whatsappHref } from '@/lib/display';
 import { suggestedTemplate, WA_TEMPLATES, whatsappTemplateMessage, type WaTemplateId } from '@/lib/outreach';
 import type { Account, LeadView, Outcome } from '@/types';
 
@@ -31,10 +32,13 @@ interface PersonCardProps {
   account: Pick<Account, 'businessName' | 'language' | 'customMessage'>;
   onContact: (via: 'whatsapp' | 'call') => void;
   onSkip?: () => void;
+  /** Puts them away until a chosen day, without contacting them now. */
+  onLater?: (outcome: Outcome) => void;
 }
 
 /** The next person to contact: who, why, the message, and two big buttons. */
-export function PersonCard({ lead, account, onContact, onSkip }: PersonCardProps) {
+export function PersonCard({ lead, account, onContact, onSkip, onLater }: PersonCardProps) {
+  const [planning, setPlanning] = useState(false);
   const [template, setTemplate] = useState<WaTemplateId>(() =>
     suggestedTemplate(lead, Boolean(account.customMessage))
   );
@@ -49,6 +53,7 @@ export function PersonCard({ lead, account, onContact, onSkip }: PersonCardProps
     onContact(via);
   };
 
+  if (planning && onLater) return <LaterCard name={displayName(lead)} onOutcome={onLater} onBack={() => setPlanning(false)} />;
   return (
     <section aria-label={`Next: ${displayName(lead)}`} className="card p-5 sm:p-6">
       <div className="flex items-center gap-3.5">
@@ -62,7 +67,12 @@ export function PersonCard({ lead, account, onContact, onSkip }: PersonCardProps
           </p>
         </div>
       </div>
-      {lead.reason && (
+      {lead.planned && lead.followUpAt ? (
+        <p className="mt-3 flex gap-2 font-semibold">
+          <CalendarCheck className="mt-0.5 h-5 w-5 shrink-0 text-blue-700" aria-hidden="true" />
+          You chose to follow up {relativeDay(lead.followUpAt) === 'today' ? 'today' : `on ${shortDate(new Date(lead.followUpAt))}`}
+        </p>
+      ) : lead.reason && (
         <p className="mt-3 flex gap-2">
           <Lightbulb className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" aria-hidden="true" />
           <span><span className="sr-only">Why now: </span>{lead.reason.replace(/ · /g, ', ')}</span>
@@ -98,6 +108,12 @@ export function PersonCard({ lead, account, onContact, onSkip }: PersonCardProps
           </a>
         )}
       </div>
+      {onLater && (
+        <button onClick={() => setPlanning(true)} className="btn-secondary mt-3 w-full">
+          <CalendarClock className="h-5 w-5" aria-hidden="true" />
+          Follow up on another day
+        </button>
+      )}
       {onSkip && (
         <button onClick={onSkip} className="mt-2 min-h-11 text-slate-700 underline underline-offset-4">
           Skip for now
@@ -121,8 +137,6 @@ interface OutcomeCardProps {
 export function OutcomeCard({ lead, via, onOutcome, onWaiting, onCancel }: OutcomeCardProps) {
   const [step, setStep] = useState<'ask' | 'bought' | 'later'>('ask');
   const [amount, setAmount] = useState('');
-  const [note, setNote] = useState('');
-  const [date, setDate] = useState('');
   const name = displayName(lead);
 
   if (step === 'bought') {
@@ -155,57 +169,7 @@ export function OutcomeCard({ lead, via, onOutcome, onWaiting, onCancel }: Outco
     );
   }
 
-  if (step === 'later') {
-    const later = (days: number) => onOutcome({ type: 'later', days, note: note.trim() });
-    const dateInput = (days: number) => {
-      const d = new Date();
-      d.setDate(d.getDate() + days);
-      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    };
-    return (
-      <section className="card p-5 sm:p-6">
-        <h2 className="text-2xl font-bold">When should {name} come back?</h2>
-        <label htmlFor="later-note" className="field-label mt-4">
-          Anything to remember? (optional)
-        </label>
-        <input
-          id="later-note" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)}
-          placeholder="Wants a price for the blue sofa" className="input-field"
-        />
-        <div className="mt-4 grid grid-cols-2 gap-3">
-          {[
-            { days: 1, label: 'Tomorrow' },
-            { days: 3, label: 'In 3 days' },
-            { days: 7, label: 'Next week' },
-            { days: 30, label: 'Next month' },
-          ].map(({ days, label }) => (
-            <button key={days} onClick={() => later(days)} className="btn-secondary min-h-14">
-              {label}
-            </button>
-          ))}
-        </div>
-        <form
-          className="mt-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            later(daysUntil(date));
-          }}
-        >
-          <label htmlFor="later-date" className="field-label">Or pick a date</label>
-          <div className="flex gap-3">
-            <input
-              id="later-date" type="date" required min={dateInput(1)} max={dateInput(365)}
-              value={date} onChange={(e) => setDate(e.target.value)} className="input-field"
-            />
-            <button className="btn-primary">Save</button>
-          </div>
-        </form>
-        <button onClick={() => setStep('ask')} className="mt-3 min-h-11 underline underline-offset-4">
-          Back
-        </button>
-      </section>
-    );
-  }
+  if (step === 'later') return <LaterCard name={name} onOutcome={onOutcome} onBack={() => setStep('ask')} />;
 
   return (
     <section className="card p-5 sm:p-6" aria-live="polite">

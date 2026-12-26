@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { MessageCircle, Phone, Search } from 'lucide-react';
 import { Select } from '@/components/Select';
+import { DateInput, WhenChoices } from '@/components/Later';
 import { displayName, historyText } from '@/components/PersonCard';
 import { Avatar, Notice, Sheet, Spinner } from '@/components/ui';
 import { api, errorText } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { formatSource, relativeDay, telLink, whatsappHref } from '@/lib/display';
+import { daysUntil, followUpGroup, formatSource, relativeDay, shortDate, telLink, whatsappHref } from '@/lib/display';
 import { suggestedTemplate, whatsappTemplateMessage } from '@/lib/outreach';
 import type { LeadFilter, LeadView, Outcome } from '@/types';
 
@@ -85,6 +86,8 @@ export default function PeoplePage() {
   const replace = (lead: LeadView) =>
     setData((d) => d && { ...d, people: d.people.map((p) => (p.id === lead.id ? lead : p)) });
 
+  const groupOf = (lead: LeadView) => (filter.id === 'waiting' && lead.followUpAt ? followUpGroup(lead.followUpAt) : null);
+
   if (!account) return null;
   return (
     <>
@@ -123,10 +126,17 @@ export default function PeoplePage() {
       )}
       {data && data.people.length > 0 && (
         <>
-          <ul className="card mt-4 divide-y divide-line">
-            {data.people.map((lead) => (
-              <PersonRow key={lead.id} lead={lead} account={account} onEdit={() => setEditing(lead)} onChanged={replace} onError={setError} />
-            ))}
+          <ul className="card mt-4 divide-y divide-line overflow-hidden">
+            {data.people.map((lead, i) => {
+              const group = groupOf(lead);
+              const starts = group && (i === 0 || group !== groupOf(data.people[i - 1]));
+              return (
+              <Fragment key={lead.id}>
+              {starts && <li className="bg-page/70 px-4 pb-1.5 pt-4"><h2 className="text-lg font-bold">{group}</h2></li>}
+              <PersonRow lead={lead} account={account} onEdit={() => setEditing(lead)} onChanged={replace} onError={setError} />
+              </Fragment>
+              );
+            })}
           </ul>
           <div className="mt-4 flex items-center justify-between gap-4">
             <p className="text-base text-slate-700">
@@ -220,7 +230,8 @@ function EditSheet({ lead, onClose, onSaved, onDeleted }: {
   const [form, setForm] = useState({ name: lead.name, phone: lead.phone, city: lead.city, note: lead.note });
   const [result, setResult] = useState<Result>('keep');
   const [amount, setAmount] = useState('');
-  const [days, setDays] = useState(3);
+  const [days, setDays] = useState(0);
+  const [date, setDate] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -249,7 +260,7 @@ function EditSheet({ lead, onClose, onSaved, onDeleted }: {
         const outcome: Outcome =
           result === 'bought'
             ? { type: 'bought', amount: amount ? Number(amount) : null }
-            : result === 'later' ? { type: 'later', days } : { type: result };
+            : result === 'later' ? { type: 'later', days: date ? daysUntil(date) : days } : { type: result };
         saved = await api<LeadView>(`/people/${lead.id}/outcome`, { method: 'POST', body: outcome });
       }
       onSaved(saved);
@@ -271,6 +282,7 @@ function EditSheet({ lead, onClose, onSaved, onDeleted }: {
       >
         <p className="text-slate-700">
           {formatSource(lead.source)}. {historyText(lead)}.
+          {lead.state === 'waiting' && lead.followUpAt && ` Comes back on ${shortDate(new Date(lead.followUpAt))}.`}
         </p>
         <div>
           <label htmlFor="person-result" className="field-label">What happened</label>
@@ -278,7 +290,7 @@ function EditSheet({ lead, onClose, onSaved, onDeleted }: {
             id="person-result" value={result} onChange={setResult}
             options={[
               { value: 'keep', label: 'No change' },
-              { value: 'later', label: 'Follow up later' },
+              { value: 'later', label: 'Follow up on a day I choose' },
               { value: 'bought', label: 'Bought' },
               { value: 'not_interested', label: 'Not interested' },
               { value: 'junk', label: 'Fake or wrong number' },
@@ -294,8 +306,9 @@ function EditSheet({ lead, onClose, onSaved, onDeleted }: {
         )}
         {result === 'later' && (
           <div>
-            <label htmlFor="person-days" className="field-label">Days from today</label>
-            <input id="person-days" type="number" inputMode="numeric" min={1} max={365} required value={days || ''} onChange={(e) => setDays(Number(e.target.value))} className="input-field" />
+            <WhenChoices chosen={date ? 0 : days} onPick={(next) => { setDays(next); setDate(''); }} />
+            <label htmlFor="person-date" className="field-label mt-4">Or pick a date</label>
+            <DateInput id="person-date" value={date} required={!days} onChange={setDate} />
           </div>
         )}
         <div>

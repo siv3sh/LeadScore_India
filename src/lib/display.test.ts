@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { daysUntil, formatINR, formatSource, relativeDay, telLink, whatsappNumber } from './display';
+import { daysUntil, followUpGroup, formatINR, formatSource, inMonths, relativeDay, shortDate, telLink, whatsappNumber } from './display';
 
 describe('formatSource', () => {
   it('labels every source the model one-hot encodes', () => {
@@ -110,5 +110,26 @@ describe('daysUntil', () => {
   it('counts calendar days, whatever the time of day', () => {
     expect(daysUntil('2026-12-26', new Date(2026, 11, 25, 23, 59))).toBe(1);
     expect(daysUntil('2027-01-01', new Date(2026, 11, 25, 0, 1))).toBe(7);
+  });
+});
+
+describe('follow-up days', () => {
+  const now = new Date(2026, 11, 31, 18);
+  it('keeps the day of the month, or the last one it has', () => {
+    expect(inMonths(2, now)).toEqual(new Date(2027, 1, 28));
+    expect(inMonths(1, now)).toEqual(new Date(2027, 0, 31));
+  });
+  it('shows the year only when it changes', () => {
+    expect(shortDate(new Date(2026, 11, 5), now)).toBe('5 Dec');
+    expect(shortDate(new Date(2027, 1, 28), now)).toBe('28 Feb 2027');
+  });
+  it('groups by how soon they come back', () => {
+    const group = (y: number, m: number, d: number, from = now) => followUpGroup(new Date(y, m, d, 9).toISOString(), from);
+    expect(group(2026, 11, 30)).toBe('Today');
+    expect(group(2026, 11, 31)).toBe('Today');
+    expect(group(2027, 0, 1)).toBe('Tomorrow');
+    expect(group(2027, 0, 7)).toBe('Next 7 days');
+    expect(group(2027, 1, 28)).toBe('February 2027');
+    expect(group(2026, 11, 28, new Date(2026, 11, 2))).toBe('Later this month');
   });
 });

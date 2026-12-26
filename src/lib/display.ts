@@ -82,3 +82,28 @@ export function daysUntil(date: string, now = new Date()): number {
   const [year, month, day] = date.split('-').map(Number);
   return Math.round((Date.UTC(year, month - 1, day) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
 }
+
+/** The same day of the month, or its last day when that month is shorter. */
+export function inMonths(months: number, now = new Date()): Date {
+  const lastDay = new Date(now.getFullYear(), now.getMonth() + months + 1, 0).getDate();
+  return new Date(now.getFullYear(), now.getMonth() + months, Math.min(now.getDate(), lastDay));
+}
+
+/** "26 Feb", with the year only when it is a different one. */
+export function shortDate(date: Date, now = new Date()): string {
+  return date.toLocaleDateString('en-IN', {
+    day: 'numeric', month: 'short', ...(date.getFullYear() !== now.getFullYear() && { year: 'numeric' as const }),
+  });
+}
+
+/** The heading a follow-up is listed under. */
+export function followUpGroup(iso: string, now = new Date()): string {
+  const date = new Date(iso);
+  const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((midnight(date) - midnight(now)) / 86400000);
+  if (days <= 0) return 'Today';
+  if (days === 1) return 'Tomorrow';
+  if (days <= 7) return 'Next 7 days';
+  const month = date.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+  return date.getMonth() === now.getMonth() && date.getFullYear() === now.getFullYear() ? 'Later this month' : month;
+}

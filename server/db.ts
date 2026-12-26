@@ -63,6 +63,8 @@ export interface LeadProgress {
   status: LeadStatus;
   state: LeadState;
   followUpAt: Date | null;
+  /** The owner chose followUpAt, rather than it being set after no reply. Missing on older records. */
+  planned?: boolean;
   lastContactedAt: Date | null;
   lastVia: 'whatsapp' | 'call' | null;
   attempts: number;
