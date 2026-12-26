@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { FileUp } from 'lucide-react';
 import { FormLink } from '@/components/FormLink';
+import { MetaAds } from '@/components/MetaAds';
 import { Notice, Spinner } from '@/components/ui';
 import { api, apiUpload, errorText } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -14,11 +15,12 @@ import { isShortened } from '@/lib/phone';
 import { readUploadAsCsv } from '@/lib/spreadsheet';
 import type { ImportSummary } from '@/types';
 
-type Way = 'file' | 'paste' | 'sheet' | 'form' | 'one';
+type Way = 'file' | 'paste' | 'sheet' | 'ads' | 'form' | 'one';
 const WAYS: { id: Way; label: string }[] = [
   { id: 'file', label: 'File' },
   { id: 'paste', label: 'Paste' },
   { id: 'sheet', label: 'Google Sheet' },
+  { id: 'ads', label: 'Instagram and Facebook ads' },
   { id: 'one', label: 'One person' },
   { id: 'form', label: 'My form' },
 ];
@@ -124,6 +126,7 @@ export default function ImportPage() {
           <PasteWay text={pasted} setText={setPasted} onPaste={() => void run('Reading…', async () => review(pasted, null))} />
         )}
         {way === 'sheet' && <SheetWay url={url} setUrl={setUrl} onUrl={() => void readSheet(url)} />}
+        {way === 'ads' && <MetaAds />}
         {way === 'one' && <OnePerson />}
         {way === 'form' && account && <FormLink account={account} />}
       </div>

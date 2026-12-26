@@ -18,6 +18,8 @@ function keys(): { id: string; secret: string } | null {
   return id && secret ? { id, secret } : null;
 }
 
+export const metaReady = () => keys() !== null;
+
 function requireKeys() {
   const found = keys();
   if (!found) throw new UserError('Connecting ads is not set up yet.', 500);
@@ -121,7 +123,7 @@ export async function connectPages(user: UserDoc, code: string, redirectUri: str
 export async function getMeta(user: UserDoc): Promise<MetaView> {
   const pages = await (await metaPages()).find({ userId: user._id }).sort({ name: 1 }).toArray();
   return {
-    available: keys() !== null,
+    available: metaReady(),
     pages: pages.map(({ _id, name, error, lastLeadAt }) => ({ id: _id, name, error, lastLeadAt: lastLeadAt?.toISOString() ?? null })),
   };
 }

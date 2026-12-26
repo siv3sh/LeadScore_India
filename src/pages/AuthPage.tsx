@@ -9,7 +9,7 @@ import { LEGAL_LINKS } from '@/lib/company';
 import { isInAppBrowser } from '@/lib/inAppBrowser';
 import { passwordProblem } from '@/lib/password';
 import { INVITED_TRIAL_DAYS, TRIAL_DAYS } from '@/lib/trial';
-import { PLANS, type Account } from '@/types';
+import { PLANS, type Account, type SignInOptions } from '@/types';
 
 /** Google's own colours, as its sign-in button rules ask. */
 function GoogleMark() {
@@ -40,7 +40,7 @@ export default function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
 
   useEffect(() => {
     // Without an answer, email and password still work.
-    api<{ google: boolean }>('/auth/options').then((options) => setGoogle(options.google)).catch(() => undefined);
+    api<SignInOptions>('/auth/options').then((options) => setGoogle(options.google)).catch(() => undefined);
   }, []);
 
   useEffect(() => {

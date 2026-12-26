@@ -148,7 +148,7 @@ app.post('/auth/login', async (c) => {
 const GOOGLE_STATE = 'leadscore_google_state';
 const GOOGLE_RETURN = '/api/auth/google/callback';
 
-app.get('/auth/options', (c) => c.json({ google: googleReady() }));
+app.get('/auth/options', (c) => c.json({ google: googleReady(), meta: meta.metaReady() }));
 
 app.get('/auth/google', (c) => {
   const state = meta.newState();

@@ -1,11 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import BrandLogo from '@/components/BrandLogo';
 import { OutcomeCard, PersonCard } from '@/components/PersonCard';
 import { Tally } from '@/components/ui';
+import { api } from '@/lib/api';
 import { COMPANY, formattedAddress, LEGAL_LINKS } from '@/lib/company';
 import { TRIAL_DAYS } from '@/lib/trial';
-import { PLANS, type LeadView } from '@/types';
+import { PLANS, type LeadView, type SignInOptions } from '@/types';
 
 const TRIAL = PLANS[0];
 const PAID = PLANS.filter((plan) => plan.price > 0);
@@ -83,6 +84,18 @@ const QUESTIONS = [
 ];
 
 export default function LandingPage() {
+  const [ads, setAds] = useState(false);
+  useEffect(() => {
+    // Only promised where it is switched on.
+    api<SignInOptions>('/auth/options').then((options) => setAds(options.meta)).catch(() => undefined);
+  }, []);
+  const ways = [
+    ...(ads ? [['Instagram and Facebook ads', 'Connect your Page once. Each lead from your ad’s form joins your list by itself.']] : []),
+    ['Excel or CSV file', 'Upload the list you already have, including files downloaded from Meta or Google Ads.'],
+    ['Google Sheet', 'Connect the Sheet where enquiries arrive, and new rows join your list.'],
+    ['Your own enquiry form', 'Share a link or print a QR poster. People fill it in and land on your list.'],
+  ];
+
   return (
     <div className="bg-white">
       <header className="max-w-6xl mx-auto px-5 h-16 flex items-center justify-between gap-4">
@@ -131,6 +144,20 @@ export default function LandingPage() {
             At the end of the month you see how many people you reached, what they bought, and which source your buyers
             really come from.
           </p>
+        </section>
+
+        <section className="border-t border-line">
+          <div className="max-w-6xl mx-auto px-5 py-14 lg:py-20">
+            <h2 className="text-3xl sm:text-4xl font-semibold">Bring in your enquiries</h2>
+            <dl className="mt-8 grid gap-x-10 gap-y-6 sm:grid-cols-2">
+              {ways.map(([title, text]) => (
+                <div key={title}>
+                  <dt className="text-xl font-semibold">{title}</dt>
+                  <dd className="mt-1 text-slate-700">{text}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
         </section>
 
         <section id="pricing" className="bg-page border-y border-line scroll-mt-4">

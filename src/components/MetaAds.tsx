@@ -60,7 +60,7 @@ export function MetaAds() {
               {meta.pages.length > 0 ? 'Connect again or add a Page' : 'Connect Facebook and Instagram'}
             </a>
           ) : (
-            <Link to="/add" className="btn-secondary">Create an enquiry form</Link>
+            <Link to="/add?way=form" reloadDocument className="btn-secondary">Create an enquiry form</Link>
           )}
           {meta.pages.length > 0 && <button onClick={() => void disconnect()} className="btn-secondary">Disconnect</button>}
         </div>

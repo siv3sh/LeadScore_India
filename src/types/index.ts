@@ -98,6 +98,12 @@ export interface CostsView {
   sources: { source: string; total: number; bought: number; junk: number; spent: number }[];
 }
 
+/** Which outside services this site has been set up with. */
+export interface SignInOptions {
+  google: boolean;
+  meta: boolean;
+}
+
 /** Facebook Pages whose ad leads arrive by themselves. */
 export interface MetaView {
   /** False until the app's Meta keys are set. */

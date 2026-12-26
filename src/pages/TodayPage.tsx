@@ -331,6 +331,9 @@ function FirstRun({ onSample }: { onSample: () => Promise<void> }) {
           {busy ? 'Adding…' : 'Try with sample people'}
         </button>
       </div>
+      <p className="mt-5">
+        <Link to="/add?way=ads" className="link">My enquiries come from Instagram or Facebook ads</Link>
+      </p>
     </section>
   );
 }
