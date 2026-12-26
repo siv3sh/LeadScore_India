@@ -3,8 +3,8 @@ import { gunzipSync } from 'node:zlib';
 import { Hono, type Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { guessColumnMapping, parseCSV, type ColumnMapping } from '../src/lib/csvParser.js';
-import { PLANS, type Account, type Outcome, type PlanType, type SubStatus } from '../src/types/index.js';
-import { listAccounts, listActions, overridePlan } from './admin.js';
+import { PLANS, type Account, type Outcome } from '../src/types/index.js';
+import * as admin from './admin.js';
 import * as auth from './auth.js';
 import { activateFromPayment, createOrder, handleWebhook } from './billing.js';
 import { getCosts, setCost } from './costs.js';
@@ -171,6 +171,7 @@ app.get('/auth/google/callback', async (c) => {
     await openSession(c, await auth.signInWithGoogle(person, (await findInviter(invite))?._id));
     return c.redirect('/');
   } catch (err) {
+    if (err instanceof UserError && err.status === 403) return c.redirect('/login?google=paused');
     console.error('Google sign-in failed:', String(err));
     return c.redirect('/login?google=failed');
   }
@@ -529,16 +530,29 @@ app.use('/admin/*', async (c, next) => {
   await next();
 });
 
-app.get('/admin/accounts', async (c) => c.json(await listAccounts()));
-app.get('/admin/actions', async (c) => c.json(await listActions()));
+app.get('/admin/accounts', async (c) => c.json(await admin.listAccounts()));
+app.get('/admin/payments', async (c) => c.json(await admin.listPayments()));
+app.get('/admin/actions', async (c) => c.json(await admin.listActions()));
 app.post('/admin/accounts/:id/plan', async (c) => {
   const body = await readBody(c);
-  const plan = PLANS.find((p) => p.id === body.plan)?.id as PlanType | undefined;
-  const statuses: SubStatus[] = ['active', 'inactive', 'past_due', 'cancelled'];
-  const status = statuses.find((s) => s === body.status);
-  if (!plan || !status) throw new UserError('Choose a plan and a status.');
-  await overridePlan(c.var.user, objectId(c.req.param('id')), {
-    plan, status, durationDays: Number(body.durationDays), note: text(body.note, 500),
+  const plan = PLANS.find((p) => p.id === body.plan)?.id;
+  if (!plan) throw new UserError('Choose a plan.');
+  await admin.changePlan(c.var.user, objectId(c.req.param('id')), {
+    plan, durationDays: Number(body.durationDays), note: text(body.note, 500),
   });
+  return c.json({});
+});
+app.post('/admin/accounts/:id/pause', async (c) => {
+  const body = await readBody(c);
+  await admin.setPaused(c.var.user, objectId(c.req.param('id')), body.paused === true, text(body.note, 500));
+  return c.json({});
+});
+app.post('/admin/accounts/:id/password', async (c) => {
+  await admin.sendPasswordLink(c.var.user, objectId(c.req.param('id')));
+  return c.json({});
+});
+app.post('/admin/accounts/:id/delete', async (c) => {
+  const body = await readBody(c);
+  await admin.removeAccount(c.var.user, objectId(c.req.param('id')), text(body.email, 254));
   return c.json({});
 });

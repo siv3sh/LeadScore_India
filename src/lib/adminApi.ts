@@ -1,131 +1,92 @@
 import { api } from './api.js';
-import { PLANS, type AdminAction, type PlanSource, type PlanType, type SubStatus } from '../types/index.js';
+import type { AdminAction, PlanType } from '../types/index.js';
 
-/** One row of the admin user list. */
-export interface AdminUserRow {
+/** One customer, as an admin sees them. */
+export interface AdminShop {
   userId: string;
   email: string;
-  isAdmin: boolean;
+  emailConfirmed: boolean;
   businessName: string;
-  signedUpAt: string;
-  plan: string;
-  status: string;
-  trialEndsAt: string | null;
-  periodEndsAt: string | null;
-  planSource: PlanSource | null;
-  leadsThisMonth: number;
-  leadLimit: number;
-}
-
-export interface AdminUserFilters {
-  /** Matched against email, case-insensitively. Empty means no filtering. */
-  search: string;
-  /** A plan id, or 'all'. */
-  plan: string;
-}
-
-/** Customer accounts only — admins operate the panel and are not billed users. */
-export function customerAdminRows(rows: AdminUserRow[]): AdminUserRow[] {
-  return rows.filter((row) => !row.isAdmin);
-}
-
-export function filterAdminUsers(
-  rows: AdminUserRow[],
-  { search, plan }: AdminUserFilters
-): AdminUserRow[] {
-  const needle = search.trim().toLowerCase();
-
-  return customerAdminRows(rows).filter((row) => {
-    if (plan !== 'all' && row.plan !== plan) return false;
-    if (needle && !row.email.toLowerCase().includes(needle)) return false;
-    return true;
-  });
-}
-
-export interface AdminStats {
-  totalAccounts: number;
-  admins: number;
-  /** Accounts on anything other than the free plan. */
-  paidAccounts: number;
-  /** Plans an admin granted rather than a payment. */
-  manualGrants: number;
-  /** Free accounts whose window has closed, so ingestion is already blocked. */
-  expiredTrials: number;
-  leadsThisMonth: number;
-  byPlan: { plan: string; label: string; count: number }[];
-}
-
-/** `now` is injected so the expired-trial count is testable without the clock. */
-export function buildAdminStats(rows: AdminUserRow[], now: number = Date.now()): AdminStats {
-  // Stats and plan breakdowns are for customer accounts only.
-  const customers = customerAdminRows(rows);
-
-  const counts = new Map<string, number>();
-  for (const row of customers) {
-    counts.set(row.plan, (counts.get(row.plan) ?? 0) + 1);
-  }
-
-  // Known plans first and in pricing order, then anything unrecognised, so a
-  // stray plan value is visible rather than silently dropped.
-  const knownIds = PLANS.map((plan) => plan.id as string);
-  const byPlan = [
-    ...PLANS.map((plan) => ({ plan: plan.id as string, label: plan.name, count: counts.get(plan.id) ?? 0 })),
-    ...[...counts.keys()]
-      .filter((plan) => !knownIds.includes(plan))
-      .map((plan) => ({ plan, label: plan, count: counts.get(plan) ?? 0 })),
-  ];
-
-  const isExpiredTrial = (row: AdminUserRow): boolean => {
-    if (row.plan !== 'free' || !row.trialEndsAt) return false;
-    const endsAt = new Date(row.trialEndsAt).getTime();
-    return !isNaN(endsAt) && endsAt < now;
-  };
-
-  return {
-    totalAccounts: customers.length,
-    admins: rows.filter((row) => row.isAdmin).length,
-    paidAccounts: customers.filter((row) => row.plan !== 'free').length,
-    manualGrants: customers.filter((row) => row.planSource === 'manual').length,
-    expiredTrials: customers.filter(isExpiredTrial).length,
-    leadsThisMonth: customers.reduce((total, row) => total + row.leadsThisMonth, 0),
-    byPlan,
-  };
-}
-
-export interface PlanOverrideInput {
+  joinedAt: string;
+  /** The last day they opened LeadScore, as 2026-12-24. */
+  lastOpenedOn: string | null;
   plan: PlanType;
-  status: SubStatus;
-  /** How long the admin is granting the plan for, in whole days. */
+  /** An admin gave this plan, rather than a payment. */
+  planGiven: boolean;
+  active: boolean;
+  /** When the trial or plan ends. */
+  endsAt: string | null;
+  paused: boolean;
+  /** Rupees. */
+  paidTotal: number;
+  usedThisMonth: number;
+  limit: number;
+}
+
+export interface AdminPayments {
+  /** Rupees received since the 1st. */
+  thisMonth: number;
+  payments: { id: string; shop: string; email: string; plan: string; amount: number; paidAt: string }[];
+}
+
+const DAY_MS = 86400000;
+const SOON_DAYS = 7;
+export const QUIET_DAYS = 7;
+
+export type ShopGroup = 'all' | 'paying' | 'ending' | 'ended' | 'quiet' | 'paused';
+
+const timeLeft = (shop: AdminShop, now: number) => (shop.endsAt ? Date.parse(shop.endsAt) - now : Infinity);
+
+const RULES: Record<ShopGroup, (shop: AdminShop, now: number) => boolean> = {
+  all: () => true,
+  paying: (shop, now) => shop.plan !== 'free' && !shop.planGiven && !shop.paused && timeLeft(shop, now) > 0,
+  ending: (shop, now) => !shop.paused && timeLeft(shop, now) > 0 && timeLeft(shop, now) <= SOON_DAYS * DAY_MS,
+  ended: (shop, now) => !shop.paused && timeLeft(shop, now) <= 0,
+  // Someone who joined yesterday and has not come back yet is not quiet.
+  quiet: (shop, now) => !shop.paused && now - Date.parse(shop.lastOpenedOn ?? shop.joinedAt) >= (QUIET_DAYS + 1) * DAY_MS,
+  paused: (shop) => shop.paused,
+};
+
+export const inGroup = (shop: AdminShop, group: ShopGroup, now = Date.now()) => RULES[group](shop, now);
+
+/** Matches a name or an email. The soonest to end comes first where that is the point. */
+export function findShops(shops: AdminShop[], group: ShopGroup, search: string, now = Date.now()): AdminShop[] {
+  const wanted = search.trim().toLowerCase();
+  const found = shops.filter(
+    (shop) => inGroup(shop, group, now) && `${shop.businessName}\n${shop.email}`.toLowerCase().includes(wanted)
+  );
+  return group === 'ending' ? found.sort((a, b) => timeLeft(a, now) - timeLeft(b, now)) : found;
+}
+
+export interface PlanChange {
+  plan: PlanType;
+  /** From now, in whole days. */
   durationDays: number;
   note: string;
 }
 
-const MIN_NOTE_LENGTH = 3;
 const MAX_DURATION_DAYS = 3650;
 
-/** Why the override cannot be saved, or null. Checked in the browser and on the server. */
-export function validatePlanOverride(input: PlanOverrideInput): string | null {
-  if (input.note.trim().length < MIN_NOTE_LENGTH) {
-    return `Add a note of at least ${MIN_NOTE_LENGTH} characters explaining why this plan is changing.`;
-  }
-  if (!Number.isInteger(input.durationDays)) {
-    return 'Duration must be a whole number of days.';
-  }
-  if (input.durationDays < 1) {
-    return 'Duration must be at least 1 day.';
-  }
-  if (input.durationDays > MAX_DURATION_DAYS) {
-    return `Duration cannot exceed ${MAX_DURATION_DAYS} days.`;
-  }
-  return null;
+/** Why the change cannot be saved, or null. Checked in the browser and on the server. */
+export function planProblem({ durationDays }: PlanChange): string | null {
+  if (!Number.isInteger(durationDays) || durationDays < 1) return 'Choose a day after today.';
+  return durationDays > MAX_DURATION_DAYS ? 'Choose a day within ten years.' : null;
 }
 
-/** End of a grant that starts now and runs for `durationDays`. */
+/** End of a plan that starts now and runs for `durationDays`. */
 export function expiryFromDays(durationDays: number, from: number = Date.now()): string {
-  return new Date(from + durationDays * 86400000).toISOString();
+  return new Date(from + durationDays * DAY_MS).toISOString();
 }
 
-export const fetchAdminUsers = () => api<AdminUserRow[]>('/admin/accounts');
-export const fetchAdminActions = () => api<AdminAction[]>('/admin/actions');
-export const applyPlanOverride = (userId: string, input: PlanOverrideInput) =>
-  api(`/admin/accounts/${userId}/plan`, { method: 'POST', body: input });
+const act = (userId: string, what: string, body: unknown = {}) =>
+  api(`/admin/accounts/${userId}/${what}`, { method: 'POST', body });
+
+export const admin = {
+  shops: () => api<AdminShop[]>('/admin/accounts'),
+  payments: () => api<AdminPayments>('/admin/payments'),
+  actions: () => api<AdminAction[]>('/admin/actions'),
+  changePlan: (userId: string, change: PlanChange) => act(userId, 'plan', change),
+  setPaused: (userId: string, paused: boolean, note = '') => act(userId, 'pause', { paused, note }),
+  sendPasswordLink: (userId: string) => act(userId, 'password'),
+  remove: (userId: string, email: string) => act(userId, 'delete', { email }),
+};

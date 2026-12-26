@@ -18,7 +18,8 @@ const StopEmailsPage = lazy(() => import('@/pages/StopEmailsPage'));
 const ConfirmEmailPage = lazy(() => import('@/pages/ConfirmEmailPage'));
 const NameBusinessPage = lazy(() => import('@/pages/NameBusinessPage'));
 const EnquiryPage = lazy(() => import('@/pages/EnquiryPage'));
-const AdminPage = lazy(() => import('@/pages/AdminPage'));
+const admin = (name: 'AdminShopsPage' | 'AdminPaymentsPage' | 'AdminHistoryPage' | 'AdminAccountPage') =>
+  lazy(() => import('@/pages/Admin').then((pages) => ({ default: pages[name] })));
 const legal = (name: 'TermsPage' | 'PrivacyPage' | 'RefundsPage' | 'ContactPage') =>
   lazy(() => import('@/pages/Legal').then((pages) => ({ default: pages[name] })));
 const guide = (
@@ -32,6 +33,11 @@ const ContactPage = legal('ContactPage');
 const WhatsAppGuide = guide('WhatsAppLeadListGuidePage');
 const SheetGuide = guide('RankLeadsGoogleSheetGuidePage');
 const ExcelGuide = guide('CallListFromExcelGuidePage');
+
+const AdminShops = admin('AdminShopsPage');
+const AdminPayments = admin('AdminPaymentsPage');
+const AdminHistory = admin('AdminHistoryPage');
+const AdminAccount = admin('AdminAccountPage');
 
 function Screens() {
   const { account, loading, failed, refresh } = useAuth();
@@ -65,8 +71,14 @@ function Screens() {
         <Route path="/stop-emails" element={<StopEmailsPage />} />
         {account && !account.businessName && <Route path="*" element={<NameBusinessPage />} />}
 
-        {account?.isAdmin && <Route path="/admin" element={<AdminPage />} />}
-        {account?.businessName ? (
+        {account?.isAdmin && account.businessName ? (
+          <Route element={<AppLayout />}>
+            <Route path="/" element={<AdminShops />} />
+            <Route path="/payments" element={<AdminPayments />} />
+            <Route path="/history" element={<AdminHistory />} />
+            <Route path="/settings" element={<AdminAccount />} />
+          </Route>
+        ) : account?.businessName ? (
           <Route element={<AppLayout />}>
             <Route path="/" element={<TodayPage />} />
             <Route path="/people" element={<PeoplePage />} />

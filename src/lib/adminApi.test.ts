@@ -1,216 +1,66 @@
 import { describe, expect, it } from 'vitest';
-import {
-  buildAdminStats,
-  expiryFromDays,
-  filterAdminUsers,
-  validatePlanOverride,
-  type AdminUserRow,
-  type PlanOverrideInput,
-} from './adminApi';
+import { expiryFromDays, findShops, inGroup, planProblem, type AdminShop, type ShopGroup } from './adminApi';
 
-function account(overrides: Partial<AdminUserRow>): AdminUserRow {
+const NOW = Date.parse('2026-09-17T06:00:00.000Z');
+const inDays = (days: number) => new Date(NOW + days * 86400000).toISOString();
+
+function shop(overrides: Partial<AdminShop> = {}): AdminShop {
   return {
-    userId: 'u1', email: 'owner@brand.com', isAdmin: false, businessName: 'Brand',
-    signedUpAt: '2026-09-01T00:00:00.000Z', plan: 'free', status: 'active', trialEndsAt: null,
-    periodEndsAt: null, planSource: null, leadsThisMonth: 0, leadLimit: 100, ...overrides,
+    userId: 'u1', email: 'a@b.com', emailConfirmed: true, businessName: 'Lotus', joinedAt: inDays(-60),
+    lastOpenedOn: inDays(-1).slice(0, 10), plan: 'free', planGiven: false, active: true, endsAt: inDays(20),
+    paused: false, paidTotal: 0, usedThisMonth: 0, limit: 100, ...overrides,
   };
 }
+const groupsOf = (overrides: Partial<AdminShop>) =>
+  (['paying', 'ending', 'ended', 'quiet', 'paused'] as ShopGroup[]).filter((group) => inGroup(shop(overrides), group, NOW));
 
-describe('filterAdminUsers', () => {
-  const rows = [
-    account({ userId: 'u1', email: 'Aarav@Brand.com', plan: 'growth' }),
-    account({ userId: 'u2', email: 'riya@shop.in', plan: 'pro' }),
-    account({ userId: 'u3', email: 'admin@leadscore.in', isAdmin: true }),
+describe('inGroup', () => {
+  it('puts a shop under everything that needs attention', () => {
+    expect(groupsOf({})).toEqual([]);
+    expect(groupsOf({ endsAt: inDays(3) })).toEqual(['ending']);
+    expect(groupsOf({ endsAt: inDays(0) })).toEqual(['ended']);
+    expect(groupsOf({ plan: 'starter', endsAt: inDays(6), lastOpenedOn: '2026-09-01' })).toEqual(['paying', 'ending', 'quiet']);
+  });
+  it('counts as paying only a paid plan that is still running', () => {
+    expect(groupsOf({ plan: 'growth' })).toEqual(['paying']);
+    expect(groupsOf({ plan: 'growth', planGiven: true })).toEqual([]);
+    expect(groupsOf({ plan: 'growth', endsAt: inDays(-1) })).toEqual(['ended']);
+  });
+  it('does not call a new shop quiet, but does once it has been away a week', () => {
+    expect(groupsOf({ lastOpenedOn: null, joinedAt: inDays(-2) })).toEqual([]);
+    expect(groupsOf({ lastOpenedOn: null, joinedAt: inDays(-9) })).toEqual(['quiet']);
+  });
+  it('keeps a paused shop out of the other groups', () => {
+    expect(groupsOf({ paused: true, endsAt: inDays(-3), lastOpenedOn: '2026-08-01', plan: 'pro' })).toEqual(['paused']);
+  });
+  it('copes without an end date', () => expect(groupsOf({ endsAt: null })).toEqual([]));
+});
+
+describe('findShops', () => {
+  const shops = [
+    shop({ userId: '1', businessName: 'Lotus Interiors', email: 'Aarav@Brand.com', endsAt: inDays(6) }),
+    shop({ userId: '2', businessName: 'Riya Tuitions', email: 'riya@shop.in', endsAt: inDays(2) }),
   ];
-
-  const emailsOf = (result: AdminUserRow[]) => result.map((r) => r.email).sort();
-
-  it('returns every customer, leaving admins out, when nothing is filtered', () => {
-    expect(filterAdminUsers(rows, { search: '', plan: 'all' })).toHaveLength(2);
+  const ids = (group: ShopGroup, search = '') => findShops(shops, group, search, NOW).map(({ userId }) => userId);
+  it('searches names and emails, whatever the case', () => {
+    expect(ids('all', ' lotus ')).toEqual(['1']);
+    expect(ids('all', 'RIYA@')).toEqual(['2']);
+    expect(ids('all', 'nobody')).toEqual([]);
   });
-
-  it('matches part of an email regardless of case', () => {
-    expect(emailsOf(filterAdminUsers(rows, { search: 'AARAV', plan: 'all' }))).toEqual([
-      'Aarav@Brand.com',
-    ]);
-    expect(emailsOf(filterAdminUsers(rows, { search: 'shop', plan: 'all' }))).toEqual([
-      'riya@shop.in',
-    ]);
-  });
-
-  it('ignores surrounding whitespace in the search', () => {
-    expect(filterAdminUsers(rows, { search: '   riya  ', plan: 'all' })).toHaveLength(1);
-    expect(filterAdminUsers(rows, { search: '   ', plan: 'all' })).toHaveLength(2);
-  });
-
-  it('filters by plan', () => {
-    expect(emailsOf(filterAdminUsers(rows, { search: '', plan: 'pro' }))).toEqual([
-      'riya@shop.in',
-    ]);
-  });
-
-  it('applies search and plan together', () => {
-    expect(filterAdminUsers(rows, { search: 'riya', plan: 'growth' })).toEqual([]);
-    expect(filterAdminUsers(rows, { search: 'riya', plan: 'pro' })).toHaveLength(1);
-  });
-
-  it('returns nothing when no email matches', () => {
-    expect(filterAdminUsers(rows, { search: 'nobody@example.com', plan: 'all' })).toEqual([]);
-  });
-
-  it('leaves the original list untouched', () => {
-    filterAdminUsers(rows, { search: 'riya', plan: 'all' });
-    expect(rows).toHaveLength(3);
+  it('lists the soonest to end first, and leaves the original order alone', () => {
+    expect(ids('ending')).toEqual(['2', '1']);
+    expect(ids('all')).toEqual(['1', '2']);
   });
 });
 
-describe('buildAdminStats', () => {
-  const NOW = Date.parse('2026-09-17T00:00:00.000Z');
-  const DAY = 86400000;
-
-  function makeRow(overrides: Partial<AdminUserRow> = {}): AdminUserRow {
-    return {
-      userId: 'u1',
-      email: 'a@b.com',
-      isAdmin: false,
-      businessName: 'Brand',
-      signedUpAt: '2026-09-01T00:00:00.000Z',
-      plan: 'free',
-      status: 'active',
-      trialEndsAt: null,
-      periodEndsAt: null,
-      planSource: null,
-      leadsThisMonth: 0,
-      leadLimit: 100,
-      ...overrides,
-    };
-  }
-
-  it('counts customer accounts, admins, paid plans and manual grants', () => {
-    const stats = buildAdminStats(
-      [
-        makeRow({ userId: '1', isAdmin: true }),
-        makeRow({ userId: '2', plan: 'pro', planSource: 'manual' }),
-        makeRow({ userId: '3', plan: 'growth', planSource: 'razorpay' }),
-      ],
-      NOW
-    );
-
-    expect(stats.totalAccounts).toBe(2);
-    expect(stats.admins).toBe(1);
-    expect(stats.paidAccounts).toBe(2);
-    expect(stats.manualGrants).toBe(1);
-  });
-
-  it('sums leads across every account', () => {
-    const stats = buildAdminStats(
-      [makeRow({ userId: '1', leadsThisMonth: 40 }), makeRow({ userId: '2', leadsThisMonth: 2 })],
-      NOW
-    );
-
-    expect(stats.leadsThisMonth).toBe(42);
-  });
-
-  // The boundary matters: a window closing exactly now is not yet expired.
-  it('counts only free trials whose window has already closed', () => {
-    const stats = buildAdminStats(
-      [
-        makeRow({ userId: 'past', trialEndsAt: new Date(NOW - DAY).toISOString() }),
-        makeRow({ userId: 'exactly-now', trialEndsAt: new Date(NOW).toISOString() }),
-        makeRow({ userId: 'future', trialEndsAt: new Date(NOW + DAY).toISOString() }),
-        makeRow({ userId: 'no-window', trialEndsAt: null }),
-        // A paid plan is not on trial, however stale its stamp.
-        makeRow({ userId: 'paid', plan: 'pro', trialEndsAt: new Date(NOW - DAY).toISOString() }),
-      ],
-      NOW
-    );
-
-    expect(stats.expiredTrials).toBe(1);
-  });
-
-  it('ignores an unparseable trial date rather than counting it as expired', () => {
-    const stats = buildAdminStats([makeRow({ trialEndsAt: 'not-a-date' })], NOW);
-    expect(stats.expiredTrials).toBe(0);
-  });
-
-  it('reports every known plan, including ones nobody is on', () => {
-    const stats = buildAdminStats([makeRow({ plan: 'pro' })], NOW);
-
-    expect(stats.byPlan).toEqual([
-      { plan: 'free', label: 'Free Trial', count: 0 },
-      { plan: 'starter', label: 'Shop', count: 0 },
-      { plan: 'growth', label: 'Business', count: 0 },
-      { plan: 'pro', label: 'Pro', count: 1 },
-    ]);
-  });
-
-  it('surfaces an unrecognised plan instead of dropping it', () => {
-    const stats = buildAdminStats([makeRow({ plan: 'enterprise' })], NOW);
-
-    expect(stats.byPlan).toContainEqual({ plan: 'enterprise', label: 'enterprise', count: 1 });
-    expect(stats.paidAccounts).toBe(1);
-  });
-
-  it('handles an empty system', () => {
-    const stats = buildAdminStats([], NOW);
-
-    expect(stats.totalAccounts).toBe(0);
-    expect(stats.leadsThisMonth).toBe(0);
-    expect(stats.expiredTrials).toBe(0);
+describe('planProblem', () => {
+  const days = (durationDays: number) => planProblem({ plan: 'pro', durationDays, note: '' });
+  it('accepts whole days from tomorrow to ten years', () => expect([days(1), days(3650)]).toEqual([null, null]));
+  it('refuses anything else', () => {
+    for (const wrong of [0, -1, 1.5, NaN, 3651]) expect(days(wrong)).toBeTruthy();
   });
 });
 
-describe('validatePlanOverride', () => {
-  function input(overrides: Partial<PlanOverrideInput> = {}): PlanOverrideInput {
-    return { plan: 'pro', status: 'active', durationDays: 30, note: 'Agreed on call', ...overrides };
-  }
-
-  it('accepts a complete override', () => {
-    expect(validatePlanOverride(input())).toBeNull();
-  });
-
-  // The note is the whole point of the audit row, and the database rejects a
-  // blank one too, so the form must not let it get that far.
-  it('rejects a missing or whitespace-only note', () => {
-    expect(validatePlanOverride(input({ note: '' }))).toContain('note');
-    expect(validatePlanOverride(input({ note: '   ' }))).toContain('note');
-    expect(validatePlanOverride(input({ note: 'ok' }))).toContain('note');
-  });
-
-  it('accepts a note at exactly the minimum length', () => {
-    expect(validatePlanOverride(input({ note: 'abc' }))).toBeNull();
-    expect(validatePlanOverride(input({ note: '  abc  ' }))).toBeNull();
-  });
-
-  it('rejects a duration below one day', () => {
-    expect(validatePlanOverride(input({ durationDays: 0 }))).toContain('at least 1 day');
-    expect(validatePlanOverride(input({ durationDays: -5 }))).toContain('at least 1 day');
-  });
-
-  it('accepts the boundary durations', () => {
-    expect(validatePlanOverride(input({ durationDays: 1 }))).toBeNull();
-    expect(validatePlanOverride(input({ durationDays: 3650 }))).toBeNull();
-  });
-
-  it('rejects a duration beyond the maximum', () => {
-    expect(validatePlanOverride(input({ durationDays: 3651 }))).toContain('cannot exceed');
-  });
-
-  it('rejects a fractional or non-numeric duration', () => {
-    expect(validatePlanOverride(input({ durationDays: 1.5 }))).toContain('whole number');
-    expect(validatePlanOverride(input({ durationDays: NaN }))).toContain('whole number');
-  });
-});
-
-describe('expiryFromDays', () => {
-  const FROM = Date.parse('2026-09-17T09:00:00.000Z');
-
-  it('adds whole days to the starting instant', () => {
-    expect(expiryFromDays(30, FROM)).toBe('2026-10-17T09:00:00.000Z');
-    expect(expiryFromDays(1, FROM)).toBe('2026-09-18T09:00:00.000Z');
-  });
-
-  it('crosses a year boundary correctly', () => {
-    expect(expiryFromDays(365, FROM)).toBe('2027-09-17T09:00:00.000Z');
-  });
+it('ends a plan whole days from its start, across a year end', () => {
+  expect(expiryFromDays(30, Date.parse('2026-12-15T10:00:00.000Z'))).toBe('2027-01-14T10:00:00.000Z');
 });

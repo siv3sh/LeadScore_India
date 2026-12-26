@@ -89,6 +89,7 @@ const HOUR_MS = 3600000;
 
 /** Tells the business about an enquiry: on their phone, or by email when no phone could be reached. */
 export async function announceEnquiry(user: UserDoc): Promise<void> {
+  if (user.pausedAt) return;
   if ((await notify(user._id)) > 0) return;
   const site = mailSite();
   if (!site || !user.emailConfirmed || user.morningMail === false) return;
@@ -122,7 +123,7 @@ export async function mailEveryone(now = new Date()): Promise<number> {
   const quietSince = new Date(now.getTime() - QUIET_DAYS * 24 * HOUR_MS);
   const waiting = await collection
     .find({
-      emailConfirmed: true, morningMail: { $ne: false }, mailedOn: { $ne: today },
+      emailConfirmed: true, morningMail: { $ne: false }, mailedOn: { $ne: today }, pausedAt: { $exists: false },
       $or: [{ seenOn: { $gte: quietSince.toLocaleDateString('en-CA') } }, { seenOn: { $exists: false }, createdAt: { $gte: quietSince } }],
     })
     .toArray();

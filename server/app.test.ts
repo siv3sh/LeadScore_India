@@ -1,6 +1,6 @@
 // Runs against a real MongoDB: TEST_MONGODB_URI=mongodb://localhost:27017 npm test
 import { createHmac, createPublicKey, verify } from 'node:crypto';
-import { MongoClient } from 'mongodb';
+import { MongoClient, ObjectId } from 'mongodb';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Account, CostsView, ImportSummary, LeadView, MetaView, ResultsView, TodayView } from '../src/types/index.js';
 
@@ -991,16 +991,83 @@ describe.skipIf(!uri)('API', () => {
     });
   });
 
-  it('lets an admin change a plan and records it', async () => {
-    const admin = await signedUp('boss@shop.in');
-    await db().collection('users').updateOne({ email: 'boss@shop.in' }, { $set: { isAdmin: true } });
-    const call = await signedUp();
-    const target = (await db().collection('users').findOne({ email: 'a@shop.in' }))!._id.toHexString();
-    const change = { plan: 'growth', status: 'active', durationDays: 90, note: 'Pilot customer' };
-    expect((await call('POST', `/admin/accounts/${target}/plan`, change)).status).toBe(404);
-    expect((await admin('POST', `/admin/accounts/${target}/plan`, { ...change, note: '' })).status).toBe(400);
-    expect((await admin('POST', `/admin/accounts/${target}/plan`, change)).status).toBe(200);
-    expect((await call<Account>('GET', '/me')).data.plan).toBe('growth');
-    expect((await admin<unknown[]>('GET', '/admin/actions')).data).toMatchObject([{ oldPlan: 'free', newPlan: 'growth' }]);
+  describe('admin', () => {
+    async function withAdmin() {
+      const boss = await signedUp('boss@shop.in');
+      await db().collection('users').updateOne({ email: 'boss@shop.in' }, { $set: { isAdmin: true } });
+      const call = await signedUp();
+      const id = async (email: string) => (await db().collection('users').findOne({ email }))!._id.toHexString();
+      const target = await id('a@shop.in');
+      return { boss, call, id, at: (what: string) => `/admin/accounts/${target}/${what}` };
+    }
+    const signIn = () => browser()<{ error?: string }>('POST', '/auth/login', { email: 'a@shop.in', password: 'long-enough-1' });
+
+    it('changes a plan and records it, for admins only', async () => {
+      const { boss, call, id, at } = await withAdmin();
+      const change = { plan: 'growth', durationDays: 90, note: 'Pilot customer' };
+      for (const [method, path] of [['POST', at('plan')], ['POST', at('pause')], ['POST', at('password')], ['POST', at('delete')], ['GET', '/admin/accounts'], ['GET', '/admin/payments'], ['GET', '/admin/actions']]) {
+        expect((await call(method, path, method === 'POST' ? { ...change, paused: true, email: 'a@shop.in' } : undefined)).status).toBe(404);
+      }
+      expect((await boss('POST', at('plan'), { ...change, durationDays: 0 })).status).toBe(400);
+      expect((await boss('POST', at('plan'), { ...change, plan: 'gold' })).status).toBe(400);
+      expect((await boss('POST', at('plan'), change)).status).toBe(200);
+      expect((await call<Account>('GET', '/me')).data.plan).toBe('growth');
+      expect((await boss<{ what: string }[]>('GET', '/admin/actions')).data).toMatchObject([
+        { what: expect.stringMatching(/^Gave Business until /), note: 'Pilot customer', adminEmail: 'boss@shop.in' },
+      ]);
+      expect((await boss('POST', `/admin/accounts/${await id('boss@shop.in')}/pause`, { paused: true })).status).toBe(404);
+    });
+
+    it('lists shops and payments, without anyone on their lists', async () => {
+      const { boss, call, id } = await withAdmin();
+      await call('POST', '/people', { name: 'Secret Person', phone: '9847000001' });
+      const userId = new ObjectId(await id('a@shop.in'));
+      const paid = (_id: string, createdAt: Date) => ({ _id: _id as never, userId, plan: 'starter', amountPaise: 49900, createdAt });
+      await db().collection('payments').insertMany([paid('pay_new', new Date()), paid('pay_old', new Date('2025-01-05'))]);
+      const shops = (await boss<unknown[]>('GET', '/admin/accounts')).data;
+      expect(shops).toMatchObject([{ email: 'a@shop.in', paidTotal: 998, usedThisMonth: 1, limit: 100, paused: false }]);
+      expect(JSON.stringify(shops)).not.toMatch(/Secret|passwordHash/);
+      expect((await boss('GET', '/admin/payments')).data).toMatchObject({
+        thisMonth: 499, payments: [{ id: 'pay_new', shop: 'Shop', plan: 'Shop', amount: 499 }, { id: 'pay_old' }],
+      });
+    });
+
+    it('pauses an account at once, and lets it back with everything kept', async () => {
+      const { boss, call, at } = await withAdmin();
+      await call('POST', '/people', { name: 'Anu', phone: '9847000001' });
+      expect((await boss('POST', at('pause'), { paused: true, note: 'Asked by owner' })).status).toBe(200);
+      expect((await call('GET', '/me')).data).toBeNull();
+      expect((await call('GET', '/today')).status).toBe(401);
+      const refused = await signIn();
+      expect(refused.status).toBe(403);
+      expect(refused.data.error).toContain('paused');
+      await boss('POST', at('pause'), { paused: false });
+      expect((await signIn()).status).toBe(200);
+      expect(await db().collection('leads').countDocuments()).toBe(1);
+      expect((await boss<{ what: string }[]>('GET', '/admin/actions')).data.map(({ what }) => what)).toEqual(['Let them sign in again', 'Paused the account']);
+    });
+
+    it('sends a password link to the customer, never to the admin', async () => {
+      const { boss, at } = await withAdmin();
+      expect((await boss('POST', at('password'), {})).status).toBe(500);
+      Object.assign(process.env, { BREVO_API_KEY: 'k', EMAIL_FROM: 'LeadScore <x@shop.in>', APP_URL: 'https://x.in' });
+      const sent: string[] = [];
+      vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => { sent.push(JSON.parse(init.body as string).to[0].email); return Response.json({}); });
+      const reply = await boss('POST', at('password'), {});
+      expect(reply).toEqual({ status: 200, data: {} });
+      expect(sent).toEqual(['a@shop.in']);
+    });
+
+    it('deletes an account only when its email is typed, and keeps the payment record', async () => {
+      const { boss, call, id, at } = await withAdmin();
+      await call('POST', '/people', { name: 'Anu', phone: '9847000001' });
+      await db().collection('payments').insertOne({ _id: 'pay_1' as never, userId: new ObjectId(await id('a@shop.in')), plan: 'starter', amountPaise: 49900, createdAt: new Date() });
+      expect((await boss('POST', at('delete'), { email: 'boss@shop.in' })).status).toBe(400);
+      expect((await boss('POST', at('delete'), { email: 'A@shop.in ' })).status).toBe(200);
+      expect((await signIn()).status).toBe(401);
+      expect(await db().collection('leads').countDocuments()).toBe(0);
+      expect((await boss('GET', '/admin/payments')).data).toMatchObject({ payments: [{ shop: 'A deleted account', email: '' }] });
+      expect((await boss('GET', '/admin/actions')).data).toMatchObject([{ what: 'Deleted the account', businessName: 'A deleted account' }]);
+    });
   });
 });

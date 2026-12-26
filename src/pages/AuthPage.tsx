@@ -6,7 +6,7 @@ import { PasswordInput } from '@/components/PasswordInput';
 import { Notice } from '@/components/ui';
 import { api, errorText } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { LEGAL_LINKS } from '@/lib/company';
+import { COMPANY, LEGAL_LINKS } from '@/lib/company';
 import { isInAppBrowser } from '@/lib/inAppBrowser';
 import { passwordProblem } from '@/lib/password';
 import { INVITED_TRIAL_DAYS, TRIAL_DAYS } from '@/lib/trial';
@@ -31,9 +31,11 @@ export default function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
   const [forgot, setForgot] = useState(false);
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(() =>
-    new URLSearchParams(window.location.search).get('google') ? 'Google sign-in did not finish. Please try again.' : null
-  );
+  const [error, setError] = useState<string | null>(() => {
+    const google = new URLSearchParams(window.location.search).get('google');
+    if (google === 'paused') return `This account is paused. Email ${COMPANY.supportEmail} for help.`;
+    return google ? 'Google sign-in did not finish. Please try again.' : null;
+  });
   const [params] = useSearchParams();
   const invite = params.get('invite') ?? '';
   const [google, setGoogle] = useState(false);

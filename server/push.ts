@@ -117,7 +117,7 @@ export async function remindEveryone(now = new Date()): Promise<number> {
   const today = now.toLocaleDateString('en-CA');
   const collection = await users();
   const waiting = await collection
-    .find({ _id: { $in: await (await pushDevices()).distinct('userId') }, remindedOn: { $ne: today } })
+    .find({ _id: { $in: await (await pushDevices()).distinct('userId') }, remindedOn: { $ne: today }, pausedAt: { $exists: false } })
     .toArray();
   let reminded = 0;
   for (let i = 0; i < waiting.length; i += 20) {

@@ -1,5 +1,5 @@
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
-import { ChartNoAxesColumn, ListChecks, Settings, UserPlus, Users } from 'lucide-react';
+import { ChartNoAxesColumn, History, IndianRupee, ListChecks, Settings, Store, UserPlus, Users } from 'lucide-react';
 import BrandLogo from '@/components/BrandLogo';
 import { useAuth } from '@/lib/auth';
 import { formatTrialEnd, getPaidPlanState, getTrialState } from '@/lib/trial';
@@ -10,6 +10,14 @@ const TABS = [
   { to: '/add', label: 'Add', icon: UserPlus },
   { to: '/results', label: 'Results', icon: ChartNoAxesColumn },
   { to: '/settings', label: 'Settings', icon: Settings },
+];
+
+/** Admins run LeadScore, so they get its shops instead of a list of their own. */
+const ADMIN_TABS = [
+  { to: '/', label: 'Shops', icon: Store },
+  { to: '/payments', label: 'Payments', icon: IndianRupee },
+  { to: '/history', label: 'History', icon: History },
+  { to: '/settings', label: 'Account', icon: Settings },
 ];
 
 /** Shown only when there is something to do about the plan. */
@@ -46,8 +54,8 @@ export default function AppLayout() {
         <div className="hidden md:block px-2 pt-1 pb-6">
           <BrandLogo size={32} />
         </div>
-        <ul className="grid grid-cols-5 md:grid-cols-1 md:gap-1">
-          {TABS.map(({ to, label, icon: Icon }) => (
+        <ul className={`grid md:grid-cols-1 md:gap-1 ${account?.isAdmin ? 'grid-cols-4' : 'grid-cols-5'}`}>
+          {(account?.isAdmin ? ADMIN_TABS : TABS).map(({ to, label, icon: Icon }) => (
             <li key={to}>
               <NavLink
                 to={to}
@@ -64,14 +72,9 @@ export default function AppLayout() {
             </li>
           ))}
         </ul>
-        {account?.isAdmin && (
-          <Link to="/admin" className="hidden md:block mt-6 px-3 text-base link">
-            Admin
-          </Link>
-        )}
       </nav>
       <div className="min-w-0 pb-24 md:pb-10">
-        <PlanReminder />
+        {!account?.isAdmin && <PlanReminder />}
         {/* Today paints its own picture up to the edges. */}
         <main className={pathname === '/' ? '' : 'max-w-3xl mx-auto px-4 sm:px-6 pt-6 md:pt-10'}>
           <Outlet />

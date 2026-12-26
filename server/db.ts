@@ -11,6 +11,8 @@ export interface UserDoc {
   googleId?: string;
   businessName: string;
   isAdmin: boolean;
+  /** Set while an admin has paused the account: nobody can sign in to it. */
+  pausedAt?: Date;
   createdAt: Date;
   plan: PlanType;
   planStatus: SubStatus;
@@ -122,10 +124,14 @@ export interface MetaPageDoc {
   lastLeadAt: Date | null;
 }
 
+export type AdminActionKind = 'plan' | 'pause' | 'resume' | 'password' | 'delete';
+
 export interface AdminActionDoc {
   _id: ObjectId;
   adminId: ObjectId;
   userId: ObjectId;
+  /** Missing on older records, which are all plan changes. */
+  kind?: AdminActionKind;
   oldValue: Record<string, unknown>;
   newValue: Record<string, unknown>;
   note: string;

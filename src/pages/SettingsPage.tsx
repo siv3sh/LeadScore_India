@@ -38,7 +38,6 @@ export default function SettingsPage() {
         </button>
       </div>
       <p className="mt-1 text-slate-700">{account.email}</p>
-      {account.isAdmin && <Link to="/admin" className="link inline-block mt-2 md:hidden">Admin</Link>}
       {error && <Notice tone="error">{error}</Notice>}
       <div className="card mt-5">
       <Section id="business" title="Your business" now={account.businessName}><Business account={account} /></Section>
@@ -184,7 +183,7 @@ function GoogleSheet({ account }: { account: Account }) {
   );
 }
 
-function Password() {
+export function Password() {
   const { account, setAccount } = useAuth();
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');

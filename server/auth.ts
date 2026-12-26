@@ -1,6 +1,7 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { MongoServerError, ObjectId } from 'mongodb';
+import { COMPANY } from '../src/lib/company.js';
 import { INVITED_TRIAL_DAYS, TRIAL_DAYS } from '../src/lib/trial.js';
 import { attempts, costs, ensureIndexes, leads, pushDevices, removedLeads, resetTokens, sessions, users, type UserDoc } from './db.js';
 import type { GooglePerson } from './google.js';
@@ -34,6 +35,9 @@ const DECOY_HASH = `${Buffer.alloc(16).toString('base64')}:${Buffer.alloc(32).to
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
 
 export async function createSession(userId: ObjectId): Promise<string> {
+  if (await (await users()).findOne({ _id: userId, pausedAt: { $exists: true } }, { projection: { _id: 1 } })) {
+    throw new UserError(`This account is paused. Email ${COMPANY.supportEmail} for help.`, 403);
+  }
   const token = randomBytes(32).toString('base64url');
   await (await sessions()).insertOne({
     _id: hashToken(token),
@@ -49,7 +53,7 @@ export async function userForSession(token: string | undefined): Promise<UserDoc
     _id: hashToken(token),
     expiresAt: { $gt: new Date() },
   });
-  return session ? (await users()).findOne({ _id: session.userId }) : null;
+  return session ? (await users()).findOne({ _id: session.userId, pausedAt: { $exists: false } }) : null;
 }
 
 /** Keeps people who use LeadScore signed in. True when the session was extended. */
@@ -193,6 +197,11 @@ export async function deleteAccount(user: UserDoc, given: string): Promise<void>
   } else if (!(await verifyPassword(given, user.passwordHash))) {
     throw new UserError('That password is not right.');
   }
+  await eraseAccount(user);
+}
+
+/** Removes the account and everyone on its list. Payment records stay, for the accounts. */
+export async function eraseAccount(user: UserDoc): Promise<void> {
   await (await leads()).deleteMany({ userId: user._id });
   await (await removedLeads()).deleteMany({ userId: user._id });
   await (await costs()).deleteMany({ userId: user._id });

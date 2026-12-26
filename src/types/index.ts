@@ -117,8 +117,8 @@ export interface AdminAction {
   id: string;
   adminEmail: string;
   businessName: string;
-  oldPlan: string;
-  newPlan: string;
+  /** What was done, ready to read: "Gave Shop until 25 Jan 2027". */
+  what: string;
   note: string;
   createdAt: string;
 }
