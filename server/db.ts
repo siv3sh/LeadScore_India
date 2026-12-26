@@ -123,6 +123,7 @@ export interface MetaPageDoc {
   /** Who connected it, by the id Facebook gives this app. Missing on Pages connected before this was kept. */
   facebookUserId?: string;
   connectedAt?: Date;
+  checkedAt?: Date;
   error: string | null;
   lastLeadAt: Date | null;
 }

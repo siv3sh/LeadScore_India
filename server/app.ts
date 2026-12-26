@@ -232,8 +232,8 @@ app.get('/invite/:code', async (c) => {
 });
 
 app.get('/cron/remind', async (c) => {
-  const results = await Promise.allSettled([push.remindEveryone(), mail.mailEveryone()]);
-  for (const result of results) if (result.status === 'rejected') console.error('Morning reminders failed', result.reason);
+  const results = await Promise.allSettled([push.remindEveryone(), mail.mailEveryone(), meta.checkPages()]);
+  for (const result of results) if (result.status === 'rejected') console.error('Morning job failed', result.reason);
   return c.json({});
 });
 

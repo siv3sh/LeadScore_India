@@ -52,7 +52,7 @@ function unlock(locked: string, secret: string): string {
 // --- Meta's API ---
 
 class MetaError extends Error {
-  constructor(message: string, readonly temporary: boolean) {
+  constructor(message: string, readonly temporary: boolean, readonly code = 0) {
     super(message);
   }
 }
@@ -70,7 +70,8 @@ async function graph<T>(path: string, params: Record<string, string>, method: 'G
     const problem = data?.error;
     throw new MetaError(
       `Meta ${path.split('/').at(-1)}: ${response?.status ?? 'no answer'} ${problem?.message ?? ''}`,
-      !response || response.status >= 500 || response.status === 429 || problem?.is_transient === true
+      !response || response.status >= 500 || response.status === 429 || problem?.is_transient === true,
+      problem?.code
     );
   }
   return data as T;
@@ -136,12 +137,14 @@ export async function connectPages(user: UserDoc, code: string, redirectUri: str
       const token = page.access_token!;
       await graph(`${page.id}/subscribed_apps`, { subscribed_fields: 'leadgen', access_token: token }, 'POST');
       // Facebook has just confirmed they run this Page, so it moves here from any earlier account.
-      await (await metaPages()).updateOne(
+      const collection = await metaPages();
+      const before = await collection.findOne({ _id: page.id, userId: user._id });
+      await collection.updateOne(
         { _id: page.id },
         {
           $set: {
             userId: user._id, name: page.name.slice(0, 120), token: lock(token, secret),
-            facebookUserId, connectedAt: new Date(), error: null, lastLeadAt: null,
+            facebookUserId, connectedAt: new Date(), error: null, lastLeadAt: before?.lastLeadAt ?? null,
           },
         },
         { upsert: true }
@@ -174,6 +177,45 @@ export async function disconnectPages(userId: ObjectId): Promise<void> {
       );
     }
     await collection.deleteOne({ _id: page._id, userId });
+  }
+}
+
+const CHECKS_AT_ONCE = 10;
+
+/**
+ * Facebook does not always say when access ends, such as after a password change.
+ * Without this the owner would think no one is enquiring.
+ */
+export async function checkPages(): Promise<void> {
+  const app = keys();
+  if (!app) return;
+  const collection = await metaPages();
+  // The daily job can be opened by anyone, so a Page is asked about once a day at most.
+  const due = await collection
+    .find({ error: null, $or: [{ checkedAt: { $exists: false } }, { checkedAt: { $lt: new Date(Date.now() - DAY_MS * 0.8) } }] })
+    .sort({ checkedAt: 1 })
+    .limit(300)
+    .toArray();
+  for (let i = 0; i < due.length; i += CHECKS_AT_ONCE) {
+    await Promise.all(due.slice(i, i + CHECKS_AT_ONCE).map(async (page) => {
+      const works = await stillConnected(page, app);
+      await collection.updateOne(
+        // Left alone if they connected again in the meantime.
+        { _id: page._id, token: page.token },
+        { $set: { checkedAt: new Date(), ...(!works && { error: 'Facebook stopped sending leads from this Page. Connect again to get them.' }) } }
+      );
+    }));
+  }
+}
+
+async function stillConnected(page: MetaPageDoc, app: { id: string; secret: string }): Promise<boolean> {
+  try {
+    const { data } = await graph<{ data: { id: string }[] }>(`${page._id}/subscribed_apps`, { access_token: unlock(page.token, app.secret) });
+    return data.some(({ id }) => id === app.id);
+  } catch (err) {
+    console.error('Page not checked:', String(err));
+    // Only an ended login or a missing permission. Anything else may be Facebook's own trouble.
+    return !(err instanceof MetaError && (err.code === 190 || err.code === 10 || (err.code >= 200 && err.code < 300)));
   }
 }
 

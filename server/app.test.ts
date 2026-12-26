@@ -833,6 +833,7 @@ describe.skipIf(!uri)('API', () => {
     const allowed = ['leads_retrieval', 'pages_manage_metadata', 'pages_show_list', 'pages_read_engagement'];
     let lead: () => Response;
     let subscribe: () => Response;
+    let subscribed: () => Response;
     let listed: object[];
     let granted: { user_id?: string; scopes: string[]; granular_scopes?: object[] };
     let calls: string[];
@@ -842,6 +843,7 @@ describe.skipIf(!uri)('API', () => {
       listed = [asha];
       granted = { user_id: '700', scopes: allowed };
       subscribe = () => Response.json({ success: true });
+      subscribed = () => Response.json({ data: [{ id: '1' }] });
       lead = () => Response.json({
         platform: 'ig',
         field_data: [
@@ -856,7 +858,7 @@ describe.skipIf(!uri)('API', () => {
         if (pathname.endsWith('/oauth/access_token')) return Response.json({ access_token: 'user-token' });
         if (pathname.endsWith('/me/accounts')) return Response.json({ data: listed });
         if (pathname.endsWith('/debug_token')) return Response.json({ data: granted });
-        if (pathname.endsWith('/subscribed_apps')) return subscribe();
+        if (pathname.endsWith('/subscribed_apps')) return init?.method === 'GET' ? subscribed() : subscribe();
         if (pathname.endsWith('/55')) return Response.json(asha);
         if (pathname.endsWith('/act99')) return Response.json({ error: { message: 'Not a Page' } }, { status: 400 });
         return lead();
@@ -982,6 +984,30 @@ describe.skipIf(!uri)('API', () => {
       expect((await db().collection('metaPages').findOne({}))!.token).toBe('');
       await connected(call);
       expect(await problem()).toBeNull();
+    });
+    it('checks each Page once a day, and keeps its last lead when connected again', async () => {
+      const call = await signedUp();
+      await connected(call);
+      await deliver('901');
+      const check = async () => {
+        await db().collection('metaPages').updateMany({}, { $unset: { checkedAt: '' } });
+        await browser()('GET', '/cron/remind');
+        return (await page(call)).error;
+      };
+      expect(await check()).toBeNull();
+      const asked = calls.length;
+      await browser()('GET', '/cron/remind');
+      expect(calls).toHaveLength(asked);
+      subscribed = () => new Response('{}', { status: 503 });
+      expect(await check()).toBeNull();
+      subscribed = () => Response.json({ error: { code: 4, message: 'Too many calls' } }, { status: 400 });
+      expect(await check()).toBeNull();
+      subscribed = () => Response.json({ error: { code: 190, message: 'Password changed' } }, { status: 400 });
+      expect(await check()).toContain('Connect again');
+      await connected(call);
+      expect(await page(call)).toMatchObject({ error: null, lastLeadAt: expect.any(String) });
+      subscribed = () => Response.json({ data: [] });
+      expect(await check()).toContain('Connect again');
     });
     it('forgets the Page on disconnect and when the account is deleted', async () => {
       const call = await signedUp();
