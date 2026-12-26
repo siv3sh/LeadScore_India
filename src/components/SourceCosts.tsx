@@ -71,8 +71,8 @@ export function SourceCosts() {
   }
 
   return (
-    <section className="mt-10">
-      <h2 className="text-xl font-semibold">What each buyer cost you</h2>
+    <section className="card mt-5 p-5 sm:p-6">
+      <h2 className="text-xl font-bold">What each buyer cost you</h2>
       <label htmlFor="cost-month" className="field-label mt-4">Month</label>
       <Select
         id="cost-month" value={month} disabled={busy} className="input-field sm:w-64"
@@ -82,9 +82,9 @@ export function SourceCosts() {
 
       {shown && shown.length === 0 && <p className="mt-4 text-slate-700">Nobody on your list has an enquiry date in this month.</p>}
       {shown && shown.length > 0 && (
-        <ul className="card mt-4 divide-y divide-line">
+        <ul className="mt-4 divide-y divide-line border-y border-line">
           {shown.map((row) => (
-            <li key={row.source} className="px-4 py-3">
+            <li key={row.source} className="py-3">
               <p className="font-semibold break-words">{formatSource(row.source)}</p>
               <p>{costText(row)}</p>
               <p className="text-base text-slate-700">

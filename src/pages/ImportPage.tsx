@@ -106,8 +106,8 @@ export default function ImportPage() {
   if (!way) {
     return (
       <>
-        <h1 className="text-2xl font-semibold">Add people</h1>
-        <AddChoices />
+        <h1 className="page-title">Add people</h1>
+        <div className="mt-5"><AddChoices /></div>
       </>
     );
   }
@@ -118,7 +118,7 @@ export default function ImportPage() {
         <ChevronLeft className="w-5 h-5" aria-hidden="true" />
         Other ways to add
       </Link>
-      <h1 className="mt-1 text-2xl font-semibold">{way.label}</h1>
+      <h1 className="mt-1 page-title">{way.label}</h1>
       <div className="mt-4 space-y-4">
         {error && <Notice tone="error">{error}</Notice>}
         {way.id === 'contacts' && (
@@ -270,7 +270,7 @@ function Review({ draft, error, onBack, onAdd }: {
 
   return (
     <>
-      <h1 className="text-2xl font-semibold">Does this look right?</h1>
+      <h1 className="page-title">Does this look right?</h1>
       <p className="mt-1 text-slate-700">{draft.total.toLocaleString('en-IN')} rows found. Here are the first few.</p>
       <div className="mt-4 space-y-4">
         {draft.note && <Notice tone="info">{draft.note}</Notice>}
@@ -346,7 +346,7 @@ function Done({ summary, onMore }: { summary: ImportSummary; onMore: () => void 
   ].filter(Boolean);
   return (
     <>
-      <h1 className="text-3xl font-semibold leading-tight">{count(summary.added, 'new person', 'new people')} on your list</h1>
+      <h1 className="page-title">{count(summary.added, 'new person', 'new people')} on your list</h1>
       {details.length > 0 && <ul className="mt-4 space-y-2 list-disc pl-5">{details.map((line) => <li key={String(line)}>{line}</li>)}</ul>}
       <div className="mt-6 flex flex-wrap gap-3">
         <button onClick={() => navigate('/')} className="btn-primary min-h-14 text-lg">See today’s list</button>

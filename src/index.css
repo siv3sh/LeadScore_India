@@ -26,23 +26,23 @@
   .btn-primary,
   .btn-secondary,
   .btn-chat {
-    @apply inline-flex items-center justify-center gap-2 min-h-11 px-5 rounded-lg font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed;
+    @apply inline-flex items-center justify-center gap-2 min-h-11 px-5 rounded-full font-semibold transition active:scale-[.98] disabled:opacity-50 disabled:cursor-not-allowed;
   }
 
   .btn-primary {
-    @apply bg-blue-600 text-white hover:bg-blue-700;
+    @apply bg-blue-600 text-white shadow-sm hover:bg-blue-700;
   }
 
   .btn-secondary {
-    @apply bg-white text-ink border border-line hover:border-slate-400;
+    @apply bg-[#E9EEF6] text-ink hover:bg-[#DCE4F0];
   }
 
   .btn-chat {
-    @apply bg-chat text-white hover:bg-chat-dark;
+    @apply bg-chat text-white shadow-sm hover:bg-chat-dark;
   }
 
   .btn-header {
-    @apply inline-flex items-center gap-1.5 min-h-11 px-3 py-2 rounded-lg border border-line bg-white text-slate-600 text-sm font-medium hover:text-ink transition-colors disabled:opacity-40;
+    @apply inline-flex items-center gap-1.5 min-h-11 px-3 py-2 rounded-full border border-line bg-white text-slate-600 text-sm font-medium hover:text-ink transition-colors disabled:opacity-40;
   }
 
   .link {
@@ -50,14 +50,18 @@
   }
 
   .input-field {
-    @apply w-full min-h-11 px-3.5 py-2 rounded-lg border border-slate-400 bg-white text-ink placeholder:text-slate-500 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/25;
+    @apply w-full min-h-12 px-3.5 py-2 rounded-xl border border-slate-400 bg-white text-ink placeholder:text-slate-500 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/25;
   }
 
   .field-label {
-    @apply block text-base font-medium mb-1;
+    @apply block text-base font-semibold mb-1.5;
   }
 
   .card {
-    @apply bg-white rounded-xl border border-line;
+    @apply bg-white rounded-2xl shadow-card;
+  }
+
+  .page-title {
+    @apply text-[1.75rem] sm:text-4xl font-bold leading-[1.1] tracking-tight text-balance;
   }
 }

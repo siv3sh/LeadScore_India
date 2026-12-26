@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { MessageCircle, Phone, Search } from 'lucide-react';
 import { Select } from '@/components/Select';
 import { displayName, historyText } from '@/components/PersonCard';
-import { Notice, Sheet, Spinner } from '@/components/ui';
+import { Avatar, Notice, Sheet, Spinner } from '@/components/ui';
 import { api, errorText } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { formatSource, relativeDay, telLink, whatsappHref } from '@/lib/display';
@@ -89,7 +89,7 @@ export default function PeoplePage() {
   return (
     <>
       <div className="flex items-center justify-between gap-3 mb-4">
-        <h1 className="text-2xl font-semibold">People</h1>
+        <h1 className="page-title">People</h1>
         <Link to="/add" className="btn-secondary">
           Add people
         </Link>
@@ -101,14 +101,14 @@ export default function PeoplePage() {
           placeholder="Name, phone or city" aria-label="Search people" className="input-field pl-11"
         />
       </div>
-      <div className="flex gap-1 mt-3 -mx-4 px-4 overflow-x-auto" role="group" aria-label="Show">
+      <div className="mt-3 flex w-fit max-w-full gap-0.5 overflow-x-auto rounded-full bg-[#E4EAF3] p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="group" aria-label="Show">
         {FILTERS.map(({ id, label }) => (
           <button
             key={id}
             aria-pressed={id === filter.id}
             onClick={() => setParams(id === 'all' ? {} : { show: id }, { replace: true })}
-            className={`shrink-0 min-h-11 px-3 font-medium border-b-[3px] ${
-              id === filter.id ? 'border-blue-600 text-blue-700' : 'border-transparent text-slate-700 hover:text-ink'
+            className={`shrink-0 min-h-11 rounded-full px-4 font-semibold focus-visible:-outline-offset-2 ${
+              id === filter.id ? 'bg-white text-ink shadow-sm' : 'text-slate-700 hover:text-ink'
             }`}
           >
             {label}
@@ -185,20 +185,23 @@ function PersonRow({ lead, account, onEdit, onChanged, onError }: {
   };
   return (
     <li className="flex items-center gap-1 pr-2">
-      <button onClick={onEdit} className="flex-1 min-w-0 text-left px-4 py-3 hover:text-blue-700">
+      <button onClick={onEdit} className="flex flex-1 min-w-0 items-center gap-3 text-left pl-4 py-3 hover:text-blue-700">
+        <Avatar name={displayName(lead)} />
+        <span className="min-w-0">
         <span className="block font-semibold truncate">{displayName(lead)}</span>
         <span className="block text-base text-slate-700 truncate">
           {historyText(lead)}
           {lead.state === 'waiting' && lead.followUpAt && `. Back ${relativeDay(lead.followUpAt)}`}
         </span>
+        </span>
       </button>
       {chat && (
-        <a href={chat} target="_blank" rel="noopener noreferrer" onClick={record('whatsapp')} aria-label={`WhatsApp ${displayName(lead)}`} className="p-3 text-chat hover:bg-chat-light rounded-lg">
+        <a href={chat} target="_blank" rel="noopener noreferrer" onClick={record('whatsapp')} aria-label={`WhatsApp ${displayName(lead)}`} className="p-3 text-chat hover:bg-chat-light rounded-full">
           <MessageCircle className="w-6 h-6" />
         </a>
       )}
       {call && (
-        <a href={call} onClick={record('call')} aria-label={`Call ${displayName(lead)}`} className="p-3 text-blue-700 hover:bg-blue-50 rounded-lg">
+        <a href={call} onClick={record('call')} aria-label={`Call ${displayName(lead)}`} className="p-3 text-blue-700 hover:bg-blue-50 rounded-full">
           <Phone className="w-6 h-6" />
         </a>
       )}

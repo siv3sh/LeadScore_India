@@ -26,7 +26,7 @@ export default function ConfirmEmailPage() {
     <div className="min-h-dvh grid place-content-center p-4 sm:grid-cols-[minmax(0,26rem)]">
       <div className="mb-6"><BrandLogo size={36} /></div>
       <div className="card p-5 sm:p-7 space-y-4">
-        <h1 className="text-2xl font-semibold">{confirmed ? 'Your email is confirmed' : 'Confirm your email'}</h1>
+        <h1 className="page-title">{confirmed ? 'Your email is confirmed' : 'Confirm your email'}</h1>
         {error && <Notice tone="error">{error}</Notice>}
         {confirmed ? (
           <Link to="/" className="btn-primary w-full min-h-12">Open LeadScore</Link>

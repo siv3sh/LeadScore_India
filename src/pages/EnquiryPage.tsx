@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { ShopPage } from '@/components/Shop';
 import { Notice, Spinner } from '@/components/ui';
 import { api, errorText } from '@/lib/api';
 import type { Language } from '@/types';
@@ -52,9 +53,15 @@ export default function EnquiryPage() {
   if (!form && !error) return <Spinner full />;
   const words = TEXT[form?.language ?? 'en'];
   return (
-    <div className="min-h-dvh grid place-content-center p-4 sm:grid-cols-[minmax(0,26rem)]">
-      <main lang={form?.language} className="card p-5 sm:p-7">
-        {form && <h1 className="text-2xl font-semibold break-words">{form.businessName}</h1>}
+    <ShopPage
+      name={form?.businessName} lang={form?.language}
+      below={
+        <p className="mt-5 text-center text-base text-slate-700">
+          Form by <Link to="/" className="link">LeadScore</Link>, <Link to="/privacy" className="link">Privacy</Link>
+        </p>
+      }
+    >
+        {form && <h1 className="page-title break-words">{form.businessName}</h1>}
         {state === 'sent' ? (
           <div role="status" className="mt-4">
             <p className="text-xl font-semibold text-green-800">{words.thanks}</p>
@@ -86,10 +93,6 @@ export default function EnquiryPage() {
             )}
           </>
         )}
-      </main>
-      <p className="mt-5 text-center text-base text-slate-700">
-        Form by <Link to="/" className="link">LeadScore</Link>, <Link to="/privacy" className="link">Privacy</Link>
-      </p>
-    </div>
+    </ShopPage>
   );
 }

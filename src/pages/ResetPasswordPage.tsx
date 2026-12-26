@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { ShopPage } from '@/components/Shop';
 import BrandLogo from '@/components/BrandLogo';
 import { PasswordInput } from '@/components/PasswordInput';
 import { Notice } from '@/components/ui';
@@ -35,10 +36,9 @@ export default function ResetPasswordPage() {
   }
 
   return (
-    <div className="min-h-dvh grid place-content-center p-4 sm:grid-cols-[minmax(0,26rem)]">
-      <div className="mb-6"><BrandLogo size={36} /></div>
-      <form onSubmit={submit} className="card p-5 sm:p-7 space-y-4">
-        <h1 className="text-2xl font-semibold">Choose a new password</h1>
+    <ShopPage top={<BrandLogo size={36} variant="onDark" />}>
+      <form onSubmit={submit} className="space-y-4">
+        <h1 className="page-title">Choose a new password</h1>
         {(error || linkFailed) && (
           <Notice tone="error">
             {error ?? 'This link is incomplete. Open it from the email again.'}
@@ -48,6 +48,6 @@ export default function ResetPasswordPage() {
         <PasswordInput id="new-password" label="New password" isNew value={password} onChange={setPassword} />
         <button disabled={busy || linkFailed} className="btn-primary w-full min-h-12">Save and sign in</button>
       </form>
-    </div>
+    </ShopPage>
   );
 }

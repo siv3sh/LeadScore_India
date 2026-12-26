@@ -64,7 +64,7 @@ export default function BrandLogo({
       {showWordmark && (
         <span className="font-bold tracking-tight leading-none truncate text-[15px] sm:text-base">
           <span className={leadColor}>Lead</span>
-          <span className="text-blue-600">Score</span>
+          <span className={onDark ? 'text-amber-300' : 'text-blue-600'}>Score</span>
         </span>
       )}
     </span>

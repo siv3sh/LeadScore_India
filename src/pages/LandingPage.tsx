@@ -3,7 +3,7 @@ import { ClipboardPaste, Contact, FileSpreadsheet, Megaphone, QrCode, Table2 } f
 import { Link } from 'react-router-dom';
 import BrandLogo from '@/components/BrandLogo';
 import { OutcomeCard, PersonCard } from '@/components/PersonCard';
-import { Tally } from '@/components/ui';
+import { Morning } from '@/components/Shop';
 import { api } from '@/lib/api';
 import { canPickContacts } from '@/lib/contacts';
 import { COMPANY, formattedAddress, LEGAL_LINKS } from '@/lib/company';
@@ -27,16 +27,16 @@ const DEMO: LeadView[] = [
   demoPerson({ name: 'Lakshmi Devi', city: 'Palakkad', source: 'ig', reason: 'Bought from you before' }, 45),
 ];
 
-function StartFree() {
+function StartFree({ onSky = false }: { onSky?: boolean }) {
   return (
-    <Link to="/signup" className="btn-primary min-h-14 px-7 text-lg">
+    <Link to="/signup" className={`${onSky ? 'btn-secondary !bg-white hover:!bg-blue-50' : 'btn-primary'} min-h-14 px-7 text-lg`}>
       Start free for {TRIAL_DAYS} days
     </Link>
   );
 }
 
 /** The real daily list with three made-up people. Using it is the explanation. */
-function TryIt() {
+function TryIt({ onDone }: { onDone: (done: number) => void }) {
   const [index, setIndex] = useState(0);
   const [via, setVia] = useState<'whatsapp' | 'call' | null>(null);
   const card = useRef<HTMLDivElement>(null);
@@ -45,21 +45,17 @@ function TryIt() {
   function show(person: number, contactedVia: 'whatsapp' | 'call' | null) {
     setIndex(person);
     setVia(contactedVia);
+    onDone(person + (contactedVia ? 1 : 0));
     // The button just pressed is gone, so keyboard users carry on from the new card.
     card.current?.focus({ preventScroll: true });
   }
 
-  const done = index + (via ? 1 : 0);
   return (
     <div>
-      <div className="mb-3 flex items-center justify-between gap-3">
-        <p className="text-slate-700">Try it. Nothing is sent.</p>
-        <Tally done={done} goal={DEMO.length} />
-      </div>
       <div ref={card} tabIndex={-1} role="group" aria-label="Try LeadScore with made-up people" className="outline-none">
         {!lead ? (
           <section className="card p-5 sm:p-6" aria-live="polite">
-            <h2 className="text-3xl font-semibold leading-tight">That’s all there is to it</h2>
+            <h2 className="text-3xl font-bold leading-tight">That’s all there is to it</h2>
             <p className="mt-3 text-lg">Now do it with your own people.</p>
             <div className="mt-6"><StartFree /></div>
             <button onClick={() => show(0, null)} className="mt-3 min-h-11 text-slate-700 underline underline-offset-4">
@@ -96,6 +92,7 @@ const QUESTIONS = [
 
 export default function LandingPage() {
   const [ads, setAds] = useState(false);
+  const [done, setDone] = useState(0);
   useEffect(() => {
     // Only promised where it is switched on.
     api<SignInOptions>('/auth/options').then((options) => setAds(options.meta)).catch(() => undefined);
@@ -111,26 +108,39 @@ export default function LandingPage() {
 
   return (
     <div className="bg-white">
-      <header className="max-w-6xl mx-auto px-5 h-16 flex items-center justify-between gap-4">
-        <BrandLogo size={32} />
-        <nav aria-label="Main" className="flex items-center gap-5 font-medium">
-          <a href="#pricing" className="hover:underline underline-offset-4">Pricing</a>
-          <Link to="/login" className="hover:underline underline-offset-4">Sign in</Link>
-        </nav>
-      </header>
+      <Morning
+        name="Lotus Interiors" done={done} goal={DEMO.length}
+        className="h-[22rem] sm:h-[30rem] lg:h-[42rem]"
+        shopClass="inset-x-3 h-[122px] sm:h-[200px] lg:left-0 lg:right-auto lg:w-[max(34rem,50vw)] lg:h-[250px]"
+      >
+        <header className="max-w-6xl mx-auto px-5 h-16 flex items-center justify-between gap-4 [&_:focus-visible]:outline-white">
+          <BrandLogo size={32} variant="onDark" />
+          <nav aria-label="Main" className="flex items-center gap-1 font-semibold">
+            <a href="#pricing" className="inline-flex min-h-11 items-center rounded-full px-3 hover:bg-white/15">Pricing</a>
+            <Link to="/login" className="inline-flex min-h-11 items-center rounded-full bg-white/15 px-4 hover:bg-white/25">Sign in</Link>
+          </nav>
+        </header>
+        <div className="max-w-6xl mx-auto px-5 pt-2 lg:pt-10">
+          <h1 className="text-[2.5rem] sm:text-6xl lg:text-7xl font-bold leading-[1.02] tracking-tight max-w-[13ch]">Know who to message today</h1>
+          <p className="mt-3 text-lg sm:text-xl max-w-[36ch] lg:max-w-none">Tap WhatsApp. The message is already written.</p>
+          <div className="mt-5 hidden items-center gap-4 lg:flex">
+            <StartFree onSky />
+            <p>{TRIAL.lead_limit} people, no card needed.</p>
+          </div>
+        </div>
+      </Morning>
 
       <main>
-        <section className="bg-page border-y border-line">
-          <div className="max-w-6xl mx-auto px-5 py-7 lg:py-16 grid gap-6 lg:grid-cols-[1fr_27rem] lg:gap-x-16">
-            <div className="lg:self-end">
-              <h1 className="text-[2.6rem] sm:text-6xl font-semibold leading-[1.05] max-w-[13ch]">
-                Know who to message today
-              </h1>
-              <p className="mt-3 text-xl">Tap WhatsApp. The message is already written.</p>
+        <section className="bg-page">
+          <div className="relative max-w-6xl mx-auto px-3 sm:px-5 pb-12 lg:pb-0 grid gap-6 lg:grid-cols-[1fr_27rem] lg:gap-x-16">
+            <div className="relative -mt-5 mx-auto w-full max-w-[30rem] lg:col-start-2 lg:-mt-[34rem]">
+              <TryIt onDone={setDone} />
+              <div className="mt-3 flex items-center justify-between gap-3 px-2 text-slate-700 lg:rounded-full lg:bg-white/90 lg:px-5 lg:py-1.5">
+                <p>Try it. Nothing is sent.</p>
+                <p>{done} of {DEMO.length} done</p>
+              </div>
             </div>
-            {/* Straight after the words on a phone, beside them on a wide screen. */}
-            <div className="lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:self-center"><TryIt /></div>
-            <div>
+            <div className="px-2 lg:hidden">
               <StartFree />
               <p className="mt-3 text-slate-700">{TRIAL.lead_limit} people, no card needed.</p>
             </div>
@@ -138,20 +148,20 @@ export default function LandingPage() {
         </section>
 
         <section className="max-w-6xl mx-auto px-5 py-12 lg:py-20">
-          <h2 className="text-3xl sm:text-4xl font-semibold">Your enquiries, from anywhere</h2>
+          <h2 className="text-3xl sm:text-4xl font-bold tracking-tight">Your enquiries, from anywhere</h2>
           <ul className="mt-7 grid grid-cols-2 gap-x-5 gap-y-6 sm:flex sm:flex-wrap sm:gap-x-12">
             {sources.map(({ label, icon: Icon }) => (
               <li key={label} className="flex items-center gap-3 text-lg font-medium leading-snug">
-                <Icon className="w-7 h-7 shrink-0 text-blue-600" aria-hidden="true" />
+                <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-blue-50 text-blue-700"><Icon className="h-6 w-6" aria-hidden="true" /></span>
                 {label}
               </li>
             ))}
           </ul>
         </section>
 
-        <section id="pricing" className="bg-page border-y border-line scroll-mt-4">
+        <section id="pricing" className="bg-page scroll-mt-4">
           <div className="max-w-3xl mx-auto px-5 py-12 lg:py-20">
-            <h2 className="text-3xl sm:text-4xl font-semibold text-balance">Free for {TRIAL_DAYS} days. Then pay only when you want.</h2>
+            <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-balance">Free for {TRIAL_DAYS} days. Then pay only when you want.</h2>
             <ul className="card mt-7 divide-y divide-line">
               {PAID.map((plan) => (
                 <li key={plan.id} className="flex items-center justify-between gap-4 px-5 py-4">

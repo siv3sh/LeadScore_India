@@ -1,4 +1,4 @@
-import { Link, NavLink, Outlet } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { ChartNoAxesColumn, ListChecks, Settings, UserPlus, Users } from 'lucide-react';
 import BrandLogo from '@/components/BrandLogo';
 import { useAuth } from '@/lib/auth';
@@ -36,11 +36,12 @@ function PlanReminder() {
 
 export default function AppLayout() {
   const { account } = useAuth();
+  const { pathname } = useLocation();
   return (
     <div className="min-h-dvh md:grid md:grid-cols-[13rem_1fr]">
       <nav
         aria-label="Main"
-        className="fixed inset-x-0 bottom-0 z-20 bg-white border-t border-line pb-[env(safe-area-inset-bottom)] md:sticky md:top-0 md:h-dvh md:border-t-0 md:border-r md:p-4"
+        className="fixed inset-x-0 bottom-0 z-20 bg-white shadow-[0_-4px_20px_rgb(20_33_61/.07)] pb-[env(safe-area-inset-bottom)] md:sticky md:top-0 md:h-dvh md:shadow-none md:border-r md:border-line md:p-4"
       >
         <div className="hidden md:block px-2 pt-1 pb-6">
           <BrandLogo size={32} />
@@ -52,7 +53,7 @@ export default function AppLayout() {
                 to={to}
                 end
                 className={({ isActive }) =>
-                  `flex flex-col items-center gap-0.5 py-2 text-sm font-medium md:flex-row md:gap-3 md:rounded-lg md:px-3 md:py-2.5 md:text-[17px] ${
+                  `flex flex-col items-center gap-0.5 py-2 text-sm font-semibold md:flex-row md:gap-3 md:rounded-xl md:px-3 md:py-2.5 md:text-[17px] ${
                     isActive ? 'text-blue-700 md:bg-blue-50' : 'text-slate-600 hover:text-ink'
                   }`
                 }
@@ -71,7 +72,8 @@ export default function AppLayout() {
       </nav>
       <div className="min-w-0 pb-24 md:pb-10">
         <PlanReminder />
-        <main className="max-w-2xl mx-auto px-4 sm:px-6 pt-5 md:pt-9">
+        {/* Today paints its own picture up to the edges. */}
+        <main className={pathname === '/' ? '' : 'max-w-3xl mx-auto px-4 sm:px-6 pt-6 md:pt-10'}>
           <Outlet />
         </main>
       </div>

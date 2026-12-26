@@ -118,13 +118,13 @@ export function Select<T extends string>({
           ref={list} id={`${id}-list`} role="listbox" aria-label={label} {...{ popover: 'manual' }}
           // Keeps the focus on the button, which would otherwise close the list first.
           onMouseDown={(e) => e.preventDefault()}
-          className="fixed z-50 m-0 overflow-y-auto overscroll-contain rounded-xl border border-line bg-white p-1.5 text-ink shadow-xl"
+          className="fixed z-50 m-0 overflow-y-auto overscroll-contain rounded-2xl border-0 bg-white p-1.5 text-ink shadow-float"
         >
           {options.map((option, i) => (
             <li
               key={i} id={`${id}-${i}`} role="option" aria-selected={i === chosen}
               onClick={() => pick(i)} onPointerMove={() => setActive(i)}
-              className={`flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-2 ${i === active ? 'bg-blue-50' : ''} ${i === chosen ? 'font-semibold text-blue-700' : ''}`}
+              className={`flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-xl px-3 py-2 ${i === active ? 'bg-blue-50' : ''} ${i === chosen ? 'font-semibold text-blue-700' : ''}`}
             >
               <span className="min-w-0 break-words">{option.label}</span>
               {i === chosen && <Check className="w-5 h-5 shrink-0" aria-hidden="true" />}

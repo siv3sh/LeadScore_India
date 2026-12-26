@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { MessageCircle, Phone } from 'lucide-react';
+import { Lightbulb, MessageCircle, Phone } from 'lucide-react';
 import { Select } from '@/components/Select';
+import { Avatar } from '@/components/ui';
 import { daysUntil, formatINR, formatSource, relativeDay, telLink, whatsappHref } from '@/lib/display';
 import { suggestedTemplate, WA_TEMPLATES, whatsappTemplateMessage, type WaTemplateId } from '@/lib/outreach';
 import type { Account, LeadView, Outcome } from '@/types';
@@ -50,17 +51,27 @@ export function PersonCard({ lead, account, onContact, onSkip }: PersonCardProps
 
   return (
     <section aria-label={`Next: ${displayName(lead)}`} className="card p-5 sm:p-6">
-      <h2 className="text-3xl font-semibold leading-tight break-words">{displayName(lead)}</h2>
-      <p className="mt-1 text-slate-700">
-        {[formatSource(lead.source), lead.city].filter((part) => part && part !== '—').join(', ')}
-        {'. '}
-        {historyText(lead)}.
-      </p>
-      {lead.reason && <p className="mt-2 text-slate-700">Why now: {lead.reason.replace(/ · /g, ', ')}</p>}
+      <div className="flex items-center gap-3.5">
+        <Avatar name={displayName(lead)} className="h-14 w-14 text-2xl" />
+        <div className="min-w-0">
+          <h2 className="text-[1.65rem] font-bold leading-tight tracking-tight break-words">{displayName(lead)}</h2>
+          <p className="text-slate-700">
+            {[formatSource(lead.source), lead.city].filter((part) => part && part !== '—').join(', ')}
+            {'. '}
+            {historyText(lead)}.
+          </p>
+        </div>
+      </div>
+      {lead.reason && (
+        <p className="mt-3 flex gap-2">
+          <Lightbulb className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" aria-hidden="true" />
+          <span><span className="sr-only">Why now: </span>{lead.reason.replace(/ · /g, ', ')}</span>
+        </p>
+      )}
       {lead.note && <p className="mt-2 border-l-4 border-amber-400 pl-3 whitespace-pre-wrap">{lead.note}</p>}
 
       <div className="mt-4">
-        <p lang={account.language} className="rounded-xl rounded-tl-none bg-chat-light px-4 py-3 text-green-950">
+        <p lang={account.language} className="rounded-2xl rounded-tl-md bg-chat-light px-4 py-3 text-green-950">
           {message}
         </p>
         <div className="mt-2 flex items-center gap-2 text-base text-slate-700">
@@ -123,7 +134,7 @@ export function OutcomeCard({ lead, via, onOutcome, onWaiting, onCancel }: Outco
           onOutcome({ type: 'bought', amount: amount ? Number(amount) : null });
         }}
       >
-        <h2 className="text-2xl font-semibold">{name} bought</h2>
+        <h2 className="text-2xl font-bold">{name} bought</h2>
         <label htmlFor="amount" className="field-label mt-4">
           How much was the sale? (optional)
         </label>
@@ -153,7 +164,7 @@ export function OutcomeCard({ lead, via, onOutcome, onWaiting, onCancel }: Outco
     };
     return (
       <section className="card p-5 sm:p-6">
-        <h2 className="text-2xl font-semibold">When should {name} come back?</h2>
+        <h2 className="text-2xl font-bold">When should {name} come back?</h2>
         <label htmlFor="later-note" className="field-label mt-4">
           Anything to remember? (optional)
         </label>
@@ -198,7 +209,7 @@ export function OutcomeCard({ lead, via, onOutcome, onWaiting, onCancel }: Outco
 
   return (
     <section className="card p-5 sm:p-6" aria-live="polite">
-      <h2 className="text-2xl font-semibold">
+      <h2 className="text-2xl font-bold leading-tight">
         {via === 'call' ? `How did the call with ${name} go?` : `Message sent to ${name}?`}
       </h2>
       <div className="mt-4 grid grid-cols-2 gap-3">

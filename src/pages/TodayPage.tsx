@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import { AddChoices } from '@/components/AddChoices';
 import { OutcomeCard, PersonCard, displayName, historyText } from '@/components/PersonCard';
 import { ReminderOffer } from '@/components/Reminder';
-import { Notice, Spinner, Tally } from '@/components/ui';
+import { DoneCount, Morning } from '@/components/Shop';
+import { Avatar, Notice, Spinner } from '@/components/ui';
 import { api, ApiError, errorText } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { loadUnanswered, rememberUnanswered, type Contacted } from '@/lib/unanswered';
@@ -92,7 +93,7 @@ export default function TodayPage() {
   }, [undo]);
 
   if (!account) return null;
-  if (!view) return error ? <LoadError message={error} onRetry={() => void load(extra)} /> : <Spinner />;
+  if (!view) return error ? <div className="p-4 sm:p-8"><LoadError message={error} onRetry={() => void load(extra)} /></div> : <Spinner />;
 
   const [next, ...rest] = view.people;
 
@@ -174,21 +175,26 @@ export default function TodayPage() {
   const skip = (lead: LeadView) =>
     setView((v) => v && { ...v, people: [...v.people.filter((p) => p.id !== lead.id), lead] });
 
-  if (view.empty) return <FirstRun onSample={() => load(extra)} />;
+  if (view.empty) return <FirstRun name={account.businessName} onSample={() => load(extra)} />;
 
   const sample = view.people.some((lead) => lead.demo);
+  // The one being asked about has just been contacted.
+  const left = view.people.filter((lead) => lead.id !== contacted?.lead.id).length;
+  const title =
+    left > 0 ? `${left} ${left === 1 ? 'person' : 'people'} to contact today`
+    : contacted ? 'That was the last one today' : view.done > 0 ? 'Everyone is contacted' : 'A quiet morning';
   return (
     <>
-      <header className="mb-5">
-        <div className="flex items-baseline justify-between gap-3 mb-3">
-          <h1 className="text-2xl font-semibold">Today</h1>
-          <p className="text-slate-700">
-            {view.done} of {view.goal} done
-          </p>
-        </div>
-        <Tally done={view.done} goal={view.goal} />
+      <header>
+        <Morning name={account.businessName} done={view.done} goal={view.goal} className="h-60 sm:h-72" shopClass="inset-x-3 h-[150px] sm:h-[200px] sm:right-8">
+          <div className="px-4 pt-5 sm:px-8 sm:pt-8">
+            <h1 className="page-title max-w-[11ch] sm:max-w-[14ch]">{title}</h1>
+            <div className="mt-2.5"><DoneCount done={view.done} goal={view.goal} /></div>
+          </div>
+        </Morning>
       </header>
 
+      <div className="relative -mt-5 px-3 sm:px-8 lg:grid lg:max-w-6xl lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-7">
       <div className="space-y-4">
         {error && <Notice tone="error">{error}</Notice>}
         {sample && (
@@ -226,8 +232,8 @@ export default function TodayPage() {
       </div>
 
       {rest.length > 0 && !contacted && (
-        <section className="mt-7">
-          <h2 className="text-lg font-semibold mb-1">After that</h2>
+        <section className="card mt-5 lg:mt-0">
+          <h2 className="px-4 pt-4 pb-1 text-xl font-bold">After that</h2>
           <ol className="divide-y divide-line">
             {rest.map((lead) => (
               <li key={lead.id}>
@@ -236,21 +242,25 @@ export default function TodayPage() {
                     bringForward(lead);
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                   }}
-                  className="w-full py-3 text-left hover:text-blue-700"
+                  className="flex w-full items-center gap-3 px-4 py-3 text-left hover:text-blue-700"
                 >
-                  <span className="font-medium">{displayName(lead)}</span>
-                  <span className="block text-base text-slate-700">{historyText(lead)}</span>
+                  <Avatar name={displayName(lead)} />
+                  <span className="min-w-0">
+                    <span className="block truncate font-semibold">{displayName(lead)}</span>
+                    <span className="block text-base text-slate-700">{historyText(lead)}</span>
+                  </span>
                 </button>
               </li>
             ))}
           </ol>
         </section>
       )}
+      </div>
 
       {undo && (
         <div
           role="status"
-          className="fixed inset-x-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] md:bottom-6 md:left-auto md:right-6 md:w-96 z-30 flex items-center justify-between gap-4 rounded-lg bg-ink text-white pl-4 pr-1 py-1 shadow-xl"
+          className="fixed inset-x-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] md:bottom-6 md:left-auto md:right-6 md:w-96 z-30 flex items-center justify-between gap-4 rounded-2xl bg-ink text-white pl-4 pr-1 py-1 shadow-xl"
         >
           <span>{undo.text}</span>
           <button onClick={() => void undoLast(undo.lead)} className="min-h-11 px-3 font-semibold underline underline-offset-4">
@@ -280,7 +290,7 @@ function LoadError({ message, onRetry }: { message: string; onRetry: () => void 
 function AllDone({ view, onMore }: { view: TodayView; onMore: () => void }) {
   return (
     <section className="card p-6">
-      <h2 className="text-2xl font-semibold">
+      <h2 className="text-2xl font-bold">
         {view.done > 0 ? `Done for today. You reached ${view.done} ${view.done === 1 ? 'person' : 'people'}.` : 'Nobody to contact today.'}
       </h2>
       <p className="mt-2 text-slate-700">Anyone who needs a follow-up comes back here on the right day.</p>
@@ -302,7 +312,7 @@ function AllDone({ view, onMore }: { view: TodayView; onMore: () => void }) {
   );
 }
 
-function FirstRun({ onSample }: { onSample: () => Promise<void> }) {
+function FirstRun({ name, onSample }: { name: string; onSample: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -319,12 +329,16 @@ function FirstRun({ onSample }: { onSample: () => Promise<void> }) {
 
   return (
     <section>
-      <h1 className="text-3xl font-semibold leading-tight">Where are your enquiries now?</h1>
-      {error && <div className="mt-4"><Notice tone="error">{error}</Notice></div>}
+      <Morning name={name} className="h-60 sm:h-72" shopClass="inset-x-3 h-[150px] sm:h-[200px] sm:right-8">
+        <h1 className="page-title max-w-[13ch] px-4 pt-5 sm:max-w-[16ch] sm:px-8 sm:pt-8">Where are your enquiries now?</h1>
+      </Morning>
+      <div className="relative -mt-5 px-3 sm:px-8 max-w-3xl">
+      {error && <div className="mb-4"><Notice tone="error">{error}</Notice></div>}
       <AddChoices />
       <button onClick={() => void addSample()} disabled={busy} className="btn-secondary mt-5 min-h-14 w-full">
         {busy ? 'Adding…' : 'Just show me with sample people'}
       </button>
+      </div>
     </section>
   );
 }

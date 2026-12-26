@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { Loader2, X } from 'lucide-react';
+import { Loader2, User, X } from 'lucide-react';
 
 export function Spinner({ full = false }: { full?: boolean }) {
   return (
@@ -16,7 +16,7 @@ export function Notice({ tone, children }: { tone: 'error' | 'info' | 'success';
     success: 'bg-chat-light border-green-300 text-green-900',
   }[tone];
   return (
-    <div role={tone === 'error' ? 'alert' : 'status'} className={`rounded-lg border px-4 py-3 ${colours}`}>
+    <div role={tone === 'error' ? 'alert' : 'status'} className={`rounded-xl border px-4 py-3 ${colours}`}>
       {children}
     </div>
   );
@@ -41,11 +41,11 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
       onClick={(e) => {
         if (e.target === ref.current) onClose();
       }}
-      className="m-0 mt-auto sm:m-auto w-full max-w-none sm:max-w-lg max-h-[92dvh] rounded-t-2xl sm:rounded-2xl bg-white text-ink p-0 overflow-y-auto"
+      className="m-0 mt-auto sm:m-auto w-full max-w-none sm:max-w-lg max-h-[92dvh] rounded-t-3xl sm:rounded-3xl bg-white text-ink p-0 overflow-y-auto"
     >
       <div className="p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
         <div className="flex items-start justify-between gap-4 mb-4">
-          <h2 className="text-xl font-semibold">{title}</h2>
+          <h2 className="text-2xl font-bold">{title}</h2>
           <button onClick={onClose} aria-label="Close" className="-m-2 p-2 text-slate-600 hover:text-ink">
             <X className="w-6 h-6" />
           </button>
@@ -56,30 +56,15 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
   );
 }
 
-/**
- * The day's progress as tally marks, the way it is kept on paper: strokes in
- * fives, the fifth crossing the other four.
- */
-export function Tally({ done, goal }: { done: number; goal: number }) {
-  const shown = Math.min(Math.max(goal, done), 40);
-  const groups = Array.from({ length: Math.ceil(shown / 5) }, (_, g) => Math.min(5, shown - g * 5));
+const AVATARS = ['bg-amber-100 text-amber-900', 'bg-rose-100 text-rose-900', 'bg-teal-100 text-teal-900', 'bg-violet-100 text-violet-900', 'bg-blue-100 text-blue-900'];
+
+/** A coloured circle with the first letter, the same colour every time. */
+export function Avatar({ name, className = 'h-11 w-11 text-lg' }: { name: string; className?: string }) {
+  const letter = Array.from(name.trim())[0] ?? '';
+  const colour = AVATARS[Array.from(name).reduce((sum, c) => sum + c.codePointAt(0)!, 0) % AVATARS.length];
   return (
-    <div className="flex flex-wrap gap-x-3 gap-y-2" role="img" aria-label={`${done} of ${goal} done today`}>
-      {groups.map((size, g) => (
-        <svg key={g} viewBox="0 0 34 24" className="h-6 w-[34px]" aria-hidden="true">
-          {Array.from({ length: size }, (_, i) => {
-            const filled = g * 5 + i < done;
-            const [x1, y1, x2, y2] = i < 4 ? [6 + i * 7, 3, 5 + i * 7, 21] : [1, 18, 33, 6];
-            return (
-              <line
-                key={i} x1={x1} y1={y1} x2={x2} y2={y2}
-                strokeWidth={filled ? 3 : 2} strokeLinecap="round"
-                className={filled ? 'stroke-blue-600' : 'stroke-slate-300'}
-              />
-            );
-          })}
-        </svg>
-      ))}
-    </div>
+    <span className={`grid shrink-0 place-items-center rounded-full font-bold ${colour} ${className}`} aria-hidden="true">
+      {/\p{L}/u.test(letter) ? letter.toUpperCase() : <User className="h-1/2 w-1/2" />}
+    </span>
   );
 }

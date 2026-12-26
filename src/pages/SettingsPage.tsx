@@ -32,7 +32,7 @@ export default function SettingsPage() {
   return (
     <>
       <div className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">Settings</h1>
+        <h1 className="page-title">Settings</h1>
         <button onClick={() => signOut().catch((err) => setError(errorText(err)))} className="btn-secondary">
           Sign out
         </button>

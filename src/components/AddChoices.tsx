@@ -17,11 +17,11 @@ export const WAYS: { id: Way; label: string; hint: string; icon: typeof UserPlus
 /** Asks where the enquiries are, in the owner's words. Each answer opens one simple step. */
 export function AddChoices() {
   return (
-    <ul className="card mt-5 divide-y divide-line overflow-hidden">
+    <ul className="card divide-y divide-line overflow-hidden">
       {WAYS.filter(({ id }) => id !== 'contacts' || canPickContacts()).map(({ id, label, hint, icon: Icon }) => (
         <li key={id}>
           <Link to={`/add?way=${id}`} className="flex items-center gap-4 px-4 py-3 hover:bg-blue-50 focus-visible:-outline-offset-2">
-            <Icon className="w-6 h-6 shrink-0 text-blue-600" aria-hidden="true" />
+            <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-blue-50 text-blue-700"><Icon className="h-6 w-6" aria-hidden="true" /></span>
             <span className="min-w-0 flex-1">
               <span className="block font-semibold">{label}</span>
               <span className="block text-base text-slate-700">{hint}</span>

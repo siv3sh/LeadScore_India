@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ShopPage } from '@/components/Shop';
 import BrandLogo from '@/components/BrandLogo';
 import { Notice } from '@/components/ui';
 import { api, errorText } from '@/lib/api';
@@ -17,10 +18,9 @@ export default function NameBusinessPage() {
   }
 
   return (
-    <div className="min-h-dvh grid place-content-center p-4 sm:grid-cols-[minmax(0,26rem)]">
-      <div className="mb-6"><BrandLogo size={36} /></div>
-      <form onSubmit={save} className="card p-5 sm:p-7 space-y-4">
-        <h1 className="text-2xl font-semibold">What is your business called?</h1>
+    <ShopPage name={businessName || undefined} top={<BrandLogo size={36} variant="onDark" />}>
+      <form onSubmit={save} className="space-y-4">
+        <h1 className="page-title">What is your business called?</h1>
         {error && <Notice tone="error">{error}</Notice>}
         <div>
           <label htmlFor="business" className="field-label">Business name</label>
@@ -29,6 +29,6 @@ export default function NameBusinessPage() {
         </div>
         <button className="btn-primary w-full min-h-12">Continue</button>
       </form>
-    </div>
+    </ShopPage>
   );
 }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { ShopPage } from '@/components/Shop';
 import BrandLogo from '@/components/BrandLogo';
 import { PasswordInput } from '@/components/PasswordInput';
 import { Notice } from '@/components/ui';
@@ -76,14 +77,24 @@ export default function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
   }
 
   const title = forgot ? 'Reset your password' : mode === 'signup' ? 'Start your free trial' : 'Welcome back';
+  const below = (
+    <>
+      <p className="mt-5 text-center">
+        {mode === 'signup' ? 'Already have an account? ' : 'New here? '}
+        <Link to={mode === 'signup' ? '/login' : '/signup'} className="link">
+          {mode === 'signup' ? 'Sign in' : 'Start a free trial'}
+        </Link>
+      </p>
+      <p className="mt-6 flex flex-wrap justify-center gap-x-5 gap-y-1 text-base text-slate-700">
+        {LEGAL_LINKS.map(({ to, label }) => <Link key={to} to={to} className="hover:underline">{label}</Link>)}
+      </p>
+    </>
+  );
   return (
-    <div className="min-h-dvh grid place-content-center p-4 sm:grid-cols-[minmax(0,26rem)]">
-      <Link to="/" className="mb-6 justify-self-start">
-        <BrandLogo size={36} />
-      </Link>
-      <form onSubmit={submit} className="card p-5 sm:p-7 space-y-4">
+    <ShopPage name={form.businessName || undefined} top={<Link to="/" className="inline-block rounded-lg focus-visible:outline-white"><BrandLogo size={36} variant="onDark" /></Link>} below={below}>
+      <form onSubmit={submit} className="space-y-4">
         <div>
-          <h1 className="text-2xl font-semibold">{title}</h1>
+          <h1 className="page-title">{title}</h1>
           {mode === 'signup' && (
             <p className="mt-1 text-slate-700">
               {inviter && `${inviter} invited you. `}
@@ -139,15 +150,6 @@ export default function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
           </p>
         )}
       </form>
-      <p className="mt-5 text-center">
-        {mode === 'signup' ? 'Already have an account? ' : 'New here? '}
-        <Link to={mode === 'signup' ? '/login' : '/signup'} className="link">
-          {mode === 'signup' ? 'Sign in' : 'Start a free trial'}
-        </Link>
-      </p>
-      <p className="mt-6 flex flex-wrap justify-center gap-x-5 gap-y-1 text-base text-slate-700">
-        {LEGAL_LINKS.map(({ to, label }) => <Link key={to} to={to} className="hover:underline">{label}</Link>)}
-      </p>
-    </div>
+    </ShopPage>
   );
 }
