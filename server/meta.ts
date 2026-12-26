@@ -195,7 +195,7 @@ export function readLead(lead: MetaLead) {
     phone: take('phone_number').slice(0, 30),
     note: answers
       .filter(({ key, value }) => value && !used.includes(key))
-      .map(({ key, value }) => `${key.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase())}: ${value}`)
+      .map(({ key, value }) => `${key.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase())}${key.endsWith('?') ? '' : ':'} ${value}`)
       .join('\n')
       .slice(0, 500),
     source: lead.platform === 'ig' ? 'ig' : 'fb',

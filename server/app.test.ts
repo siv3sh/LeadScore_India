@@ -847,6 +847,7 @@ describe.skipIf(!uri)('API', () => {
         field_data: [
           { name: 'full_name', values: ['Asha Nair'] }, { name: 'phone_number', values: ['+919847000001'] },
           { name: 'email', values: ['a@b.in'] }, { name: 'which_sofa?', values: ['Blue'] },
+          { name: 'budget', values: ['20000'] },
         ],
       });
       vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
@@ -894,7 +895,7 @@ describe.skipIf(!uri)('API', () => {
       expect(JSON.stringify(await db().collection('metaPages').findOne({}))).not.toContain('page-token');
       expect((await deliver('901')).status).toBe(200);
       const [person] = (await today(call)).people;
-      expect(person).toMatchObject({ name: 'Asha Nair', source: 'ig', note: 'Which sofa?: Blue' });
+      expect(person).toMatchObject({ name: 'Asha Nair', source: 'ig', note: 'Which sofa? Blue\nBudget: 20000' });
       await call('POST', `/people/${person.id}/outcome`, { type: 'not_interested' });
       expect((await deliver('901')).status).toBe(200);
       expect((await today(call)).people).toEqual([]);
