@@ -97,7 +97,8 @@ function toRawLead(lead: RankFields): RawLead {
     order_value: 0,
     num_orders: 0,
     // Someone still being followed up has no outcome to learn from yet.
-    status: lead.state === 'waiting' ? 'contacted' : lead.status,
+    // A fake lead is a lead that did not sell, which counts against its source.
+    status: lead.state === 'waiting' ? 'contacted' : lead.status === 'junk' ? 'lost' : lead.status,
     bought_before: lead.boughtBefore,
   };
 }
@@ -140,11 +141,11 @@ async function inBatches<T>(items: T[], run: (batch: T[]) => Promise<unknown>): 
 // --- Adding people -------------------------------------------------------------
 
 function importedStatus(status: string): LeadStatus {
-  if (status === 'won' || status === 'lost' || status === 'no_response') return status;
+  if (status === 'won' || status === 'lost' || status === 'no_response' || status === 'junk') return status;
   return status === 'new' || status === 'open' || status === 'unknown' ? 'new' : 'contacted';
 }
 
-const isClosed = (status: LeadStatus) => status === 'won' || status === 'lost';
+const isClosed = (status: LeadStatus) => status === 'won' || status === 'lost' || status === 'junk';
 
 function freshProgress(status: LeadStatus): LeadProgress {
   return {
@@ -203,6 +204,13 @@ function changesFrom(existing: LeadDoc, incoming: LeadDoc): Partial<LeadDoc> {
   if (incoming.city && !existing.city) changes.city = incoming.city;
   if (incoming.note && !existing.note) changes.note = incoming.note;
 
+  if (existing.status === 'junk' && incoming.status !== 'won') {
+    // The number is still not theirs, however often it is sent in. Only a result
+    // that was fake in the file itself, and is corrected there, puts them back.
+    if (existing.importedStatus !== 'junk' || incoming.status === 'junk') return changes;
+    return { ...changes, ...startAgain(existing), ...(isClosed(incoming.status) && { state: 'done' }), status: incoming.status };
+  }
+
   const enquiredAgain =
     incoming.enquiredAt && existing.enquiredAt && incoming.enquiredAt > existing.enquiredAt;
   if (enquiredAgain) {
@@ -240,13 +248,17 @@ export async function importLeads(
     repeats.filter((lead) => lead.status === 'won').map((lead) => phoneKey(lead.phone))
   );
 
+  const junk = new Set(repeats.filter((lead) => lead.status === 'junk').map((lead) => phoneKey(lead.phone)));
+
   await ensureIndexes();
   const collection = await leads();
   await collection.deleteMany({ userId: user._id, demo: true });
 
   const incoming = people.map((raw) => {
     const key = phoneKey(raw.phone)!;
-    return newLead(user._id, raw, key, boughtEarlier.has(key));
+    // An earlier row calls this number fake, and a later enquiry does not make it real.
+    const status = junk.has(key) && raw.status !== 'won' ? 'junk' : raw.status;
+    return newLead(user._id, { ...raw, status }, key, boughtEarlier.has(key));
   });
   const existing = new Map<string, LeadDoc>();
   await inBatches(incoming, async (batch) => {
@@ -275,7 +287,7 @@ export async function importLeads(
   const newestFirst = (a: LeadDoc, b: LeadDoc) =>
     (b.enquiredAt?.getTime() ?? 0) - (a.enquiredAt?.getTime() ?? 0);
   const toContact = fresh.filter((lead) => !isClosed(lead.status)).sort(newestFirst);
-  const kept = await collection.countDocuments({ userId: user._id, status: { $in: ['won', 'lost'] } });
+  const kept = await collection.countDocuments({ userId: user._id, status: { $in: ['won', 'lost', 'junk'] } });
   const history = fresh
     .filter((lead) => isClosed(lead.status))
     .sort(newestFirst)
@@ -353,11 +365,14 @@ export async function addLead(
   return toView((await collection.findOne({ _id: lead._id })) ?? lead);
 }
 
-/** From the business's own form. Never says whether the person was already known. */
+/**
+ * From the business's own form or ads. Never tells the sender whether they were
+ * already known. False when it needs nobody's attention.
+ */
 export async function addEnquiry(
   user: UserDoc,
   input: { name: string; phone: string; note: string; source: string }
-): Promise<void> {
+): Promise<boolean> {
   const key = phoneKey(input.phone);
   if (!key) throw new UserError('Enter a 10-digit phone number.');
   const collection = await leads();
@@ -365,6 +380,11 @@ export async function addEnquiry(
   const existing = await collection.findOne({ userId: user._id, phoneKey: key });
   if (existing) {
     const note = [input.note, existing.note].filter(Boolean).join('\n').slice(0, 1000);
+    // Marked fake or wrong: what they wrote is kept, but they stay off the list.
+    if (existing.status === 'junk') {
+      await collection.updateOne({ _id: existing._id }, { $set: { note } });
+      return false;
+    }
     await collection.updateOne(
       { _id: existing._id },
       {
@@ -387,6 +407,7 @@ export async function addEnquiry(
     { _id: user._id },
     { $set: { rankedAt: null, lastEnquiry: { name: existing?.name || input.name, at: now } } }
   );
+  return true;
 }
 
 const DEMO_NAMES = [
@@ -525,6 +546,8 @@ export async function recordOutcome(user: UserDoc, id: ObjectId, outcome: Outcom
       });
     case 'not_interested':
       return saveProgress(lead, { status: 'lost', state: 'done', followUpAt: null, closedAt: new Date() });
+    case 'junk':
+      return saveProgress(lead, { status: 'junk', state: 'done', followUpAt: null });
     case 'no_answer': {
       const lastTry = lead.attempts >= MAX_ATTEMPTS;
       return saveProgress(lead, {
@@ -633,6 +656,7 @@ const STATUS_LABELS: Record<LeadStatus, string> = {
   no_response: 'no answer',
   won: 'bought',
   lost: 'not interested',
+  junk: 'fake or wrong number',
 };
 
 function csvCell(value: unknown): string {
@@ -672,9 +696,9 @@ export async function getResults(user: UserDoc): Promise<ResultsView> {
       ])
       .toArray(),
     collection
-      .aggregate<{ _id: string; total: number; bought: number }>([
+      .aggregate<{ _id: string; total: number; bought: number; junk: number }>([
         { $match: { userId, state: 'done' } },
-        { $group: { _id: '$source', total: { $sum: 1 }, bought: { $sum: { $cond: [{ $eq: ['$status', 'won'] }, 1, 0] } } } },
+        { $group: { _id: '$source', total: { $sum: 1 }, bought: { $sum: { $cond: [{ $eq: ['$status', 'won'] }, 1, 0] } }, junk: { $sum: { $cond: [{ $eq: ['$status', 'junk'] }, 1, 0] } } } },
         { $sort: { total: -1 } },
         { $limit: 12 },
       ])
@@ -684,6 +708,6 @@ export async function getResults(user: UserDoc): Promise<ResultsView> {
     contacted,
     sales: sales[0]?.count ?? 0,
     saleValue: sales[0]?.value ?? 0,
-    sources: sources.map(({ _id, total, bought }) => ({ source: _id, total, bought })),
+    sources: sources.map(({ _id, ...counts }) => ({ source: _id, ...counts })),
   };
 }

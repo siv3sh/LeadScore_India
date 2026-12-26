@@ -19,6 +19,8 @@ function outcomeText(lead: LeadView, outcome: Outcome): string {
       return `${name} marked as bought`;
     case 'not_interested':
       return `${name} marked as not interested`;
+    case 'junk':
+      return `${name} marked as fake or wrong`;
     case 'no_answer':
       return lead.attempts >= 3 ? `${name} did not answer three times` : `${name} comes back tomorrow`;
     case 'later':

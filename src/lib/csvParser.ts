@@ -52,7 +52,7 @@ export const SOURCES = [
 
 // Statuses that represent a settled outcome and can therefore be trained on.
 // Kept in sync with RESOLVED_STATUSES in ml.ts.
-export const RESOLVED_STATUSES = ['won', 'lost', 'no_response'];
+export const RESOLVED_STATUSES = ['won', 'lost', 'no_response', 'junk'];
 
 function parseCSVLine(line: string): string[] {
   const result: string[] = [];
@@ -122,6 +122,16 @@ const STATUS_ALIASES: Record<string, string> = {
   no_reply: 'no_response',
   not_reachable: 'no_response',
   rnr: 'no_response',
+  fake: 'junk',
+  fake_lead: 'junk',
+  fake_number: 'junk',
+  fake_or_wrong_number: 'junk',
+  junk_lead: 'junk',
+  spam: 'junk',
+  invalid: 'junk',
+  invalid_number: 'junk',
+  wrong_number: 'junk',
+  wrong_no: 'junk',
 };
 
 /** Keys are lowercased with everything but letters and digits removed. */

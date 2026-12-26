@@ -15,6 +15,7 @@ export function historyText(lead: LeadView): string {
     return `Bought${amount}${lead.closedAt ? ` ${relativeDay(lead.closedAt)}` : ''}`;
   }
   if (lead.status === 'lost') return 'Not interested';
+  if (lead.status === 'junk') return 'Fake or wrong number';
   if (lead.lastContactedAt) {
     const how = lead.lastVia === 'call' ? 'You called' : 'You messaged';
     const result = lead.status === 'no_response' ? ', no answer' : '';
@@ -223,6 +224,9 @@ export function OutcomeCard({ lead, via, onOutcome, onWaiting, onCancel }: Outco
         </button>
         <button onClick={() => onOutcome({ type: 'not_interested' })} className="btn-secondary min-h-14">
           Not interested
+        </button>
+        <button onClick={() => onOutcome({ type: 'junk' })} className="btn-secondary min-h-14 col-span-2">
+          Fake or wrong number
         </button>
       </div>
       <p className="mt-3 text-base text-slate-700">

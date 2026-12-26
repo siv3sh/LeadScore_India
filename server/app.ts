@@ -7,6 +7,7 @@ import { PLANS, type Account, type Outcome, type PlanType, type SubStatus } from
 import { listAccounts, listActions, overridePlan } from './admin.js';
 import * as auth from './auth.js';
 import { activateFromPayment, createOrder, handleWebhook } from './billing.js';
+import { getCosts, setCost } from './costs.js';
 import { users, type UserDoc } from './db.js';
 import { describeForm, setForm, submitForm } from './enquiry.js';
 import { googlePerson, googleReady, googleUrl } from './google.js';
@@ -328,6 +329,14 @@ app.post('/mail/test', async (c) => {
 
 app.get('/results', async (c) => c.json(await people.getResults(c.var.user)));
 
+app.get('/costs', async (c) => c.json(await getCosts(c.var.user, text(c.req.query('month'), 7))));
+app.put('/costs', async (c) => {
+  const body = await readBody(c);
+  // Number('') and Number(null) are 0, which would remove the entry.
+  const amount = typeof body.amount === 'number' ? body.amount : NaN;
+  return c.json(await setCost(c.var.user, text(body.month, 7), text(body.source, 60), amount));
+});
+
 app.get('/people', async (c) => {
   const filter = c.req.query('filter') ?? 'all';
   if (!people.isLeadFilter(filter)) throw new UserError('That filter does not exist.');
@@ -411,6 +420,7 @@ function readOutcome(body: Body): Outcome {
       return { type: 'later', days, note: text(body.note, 300) };
     }
     case 'not_interested':
+    case 'junk':
     case 'no_answer':
     case 'reopen':
       return { type: body.type };

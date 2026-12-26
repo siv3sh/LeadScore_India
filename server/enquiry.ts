@@ -36,12 +36,13 @@ export async function submitForm(
   await limitAttempts(`form:${code}`, 300, 1440);
   if (!input.name) throw new UserError('Enter your name.');
   const source = SOURCES.includes(input.source) ? input.source : 'website';
+  let worthTelling: boolean;
   try {
-    await addEnquiry(user, { ...input, source });
+    worthTelling = await addEnquiry(user, { ...input, source });
   } catch (err) {
     // Plan details are between us and the business, not for its customers.
     if (!(err instanceof UserError) || err.status !== 402) throw err;
     throw new UserError(`${user.businessName} cannot take enquiries here right now. Please contact them directly.`, 409);
   }
-  await announceEnquiry(user).catch((err) => console.error('Enquiry not announced', err));
+  if (worthTelling) await announceEnquiry(user).catch((err) => console.error('Enquiry not announced', err));
 }

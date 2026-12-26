@@ -38,7 +38,7 @@ export interface LeadView {
   source: string;
   note: string;
   enquiredAt: string | null;
-  status: 'new' | 'contacted' | 'no_response' | 'won' | 'lost';
+  status: 'new' | 'contacted' | 'no_response' | 'won' | 'lost' | 'junk';
   state: LeadState;
   followUpAt: string | null;
   lastContactedAt: string | null;
@@ -56,6 +56,8 @@ export interface LeadView {
 export type Outcome =
   | { type: 'bought'; amount: number | null }
   | { type: 'not_interested' }
+  /** A fake enquiry or a number that is not theirs. */
+  | { type: 'junk' }
   | { type: 'no_answer' }
   | { type: 'later'; days: number; note?: string }
   | { type: 'reopen' };
@@ -87,7 +89,13 @@ export interface ResultsView {
   contacted: number;
   sales: number;
   saleValue: number;
-  sources: { source: string; total: number; bought: number }[];
+  sources: { source: string; total: number; bought: number; junk: number }[];
+}
+
+/** One month: what was paid to each source, and what became of the people who enquired. */
+export interface CostsView {
+  month: string;
+  sources: { source: string; total: number; bought: number; junk: number; spent: number }[];
 }
 
 /** Facebook Pages whose ad leads arrive by themselves. */

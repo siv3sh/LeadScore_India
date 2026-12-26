@@ -2,7 +2,7 @@ import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { MongoServerError, ObjectId } from 'mongodb';
 import { INVITED_TRIAL_DAYS, TRIAL_DAYS } from '../src/lib/trial.js';
-import { attempts, ensureIndexes, leads, pushDevices, removedLeads, resetTokens, sessions, users, type UserDoc } from './db.js';
+import { attempts, costs, ensureIndexes, leads, pushDevices, removedLeads, resetTokens, sessions, users, type UserDoc } from './db.js';
 import type { GooglePerson } from './google.js';
 import { UserError } from './input.js';
 import { mailSite, sendMail } from './mail.js';
@@ -195,6 +195,7 @@ export async function deleteAccount(user: UserDoc, given: string): Promise<void>
   }
   await (await leads()).deleteMany({ userId: user._id });
   await (await removedLeads()).deleteMany({ userId: user._id });
+  await (await costs()).deleteMany({ userId: user._id });
   await (await pushDevices()).deleteMany({ userId: user._id });
   await (await sessions()).deleteMany({ userId: user._id });
   await (await resetTokens()).deleteMany({ userId: user._id });

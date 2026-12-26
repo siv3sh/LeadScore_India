@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { SourceCosts } from '@/components/SourceCosts';
 import { Notice, Spinner } from '@/components/ui';
 import { api, errorText } from '@/lib/api';
 import { formatINR, formatSource, whatsappShareHref } from '@/lib/display';
@@ -49,7 +50,7 @@ export default function ResultsPage() {
           <>
             <p className="mt-1 text-slate-700">All finished enquiries, including past ones you added.</p>
             <ul className="mt-4 space-y-4">
-              {sources.map(({ source, total, bought, rate }) => (
+              {sources.map(({ source, total, bought, junk, rate }) => (
                 <li key={source}>
                   <div className="flex justify-between gap-4">
                     <span className="font-medium">{formatSource(source)}</span>
@@ -60,6 +61,7 @@ export default function ResultsPage() {
                   <div className="mt-1 h-3 rounded-sm bg-slate-200" aria-hidden="true">
                     <div className="h-full rounded-sm bg-blue-600" style={{ width: `${(rate / bestRate) * 100}%` }} />
                   </div>
+                  {junk > 0 && <p className="text-base text-slate-700">{junk.toLocaleString('en-IN')} fake or wrong {junk === 1 ? 'number' : 'numbers'}.</p>}
                   {total < ENOUGH && <p className="text-base text-slate-700">Too few to judge yet.</p>}
                 </li>
               ))}
@@ -67,6 +69,7 @@ export default function ResultsPage() {
           </>
         )}
       </section>
+      <SourceCosts />
     </>
   );
 }

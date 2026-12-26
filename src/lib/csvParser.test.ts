@@ -474,7 +474,7 @@ describe('column constants', () => {
   // ml.ts keeps its own copy of the resolved-status set; a change here without a
   // matching change there silently drops rows from training.
   it('lists the settled outcomes the scorer trains on', () => {
-    expect(RESOLVED_STATUSES).toEqual(['won', 'lost', 'no_response']);
+    expect(RESOLVED_STATUSES).toEqual(['won', 'lost', 'no_response', 'junk']);
   });
 
   it('lists the sources the model one-hot encodes', () => {

@@ -200,7 +200,8 @@ export function PrivacyPage() {
         <p>
           <strong>Leads you upload:</strong> whatever your file contains, which typically includes
           your customers' names, phone numbers, city, where the lead came from, the dates of the
-          enquiry and last contact, order value, number of orders, and the current status.
+          enquiry and last contact, order value, number of orders, and the current status. If you enter what you paid a lead source, we
+          store that too.
         </p>
         <p>
           <strong>Enquiry forms:</strong> when someone fills in a business's form, their name, phone

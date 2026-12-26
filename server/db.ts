@@ -57,7 +57,7 @@ export interface SheetConnection {
  * done: bought, not interested, or no reply after several tries.
  */
 export type LeadState = 'ready' | 'waiting' | 'done';
-export type LeadStatus = 'new' | 'contacted' | 'no_response' | 'won' | 'lost';
+export type LeadStatus = 'new' | 'contacted' | 'no_response' | 'won' | 'lost' | 'junk';
 
 export interface LeadProgress {
   status: LeadStatus;
@@ -183,6 +183,8 @@ export const settings = () => collection<{ _id: string; publicKey: string; priva
 export const sessions = () => collection<SessionDoc>('sessions');
 export const resetTokens = () => collection<SessionDoc>('resetTokens');
 export const payments = () => collection<PaymentDoc>('payments');
+/** What a business paid a lead source in one month, in rupees. */
+export const costs = () => collection<{ userId: ObjectId; month: string; source: string; amount: number }>('costs');
 export const adminActions = () => collection<AdminActionDoc>('adminActions');
 export const metaPages = () => collection<MetaPageDoc>('metaPages');
 /** Ad leads already added, since Meta may send one twice. */
@@ -226,6 +228,7 @@ async function createIndexes() {
     (await attempts()).createIndex({ expiresAt: 1 }, expire),
     (await metaPages()).createIndex({ userId: 1 }),
     (await metaLeads()).createIndex({ expiresAt: 1 }, expire),
+    (await costs()).createIndex({ userId: 1, month: 1, source: 1 }, { unique: true }),
     (await adminActions()).createIndex({ createdAt: -1 }),
   ]);
 }

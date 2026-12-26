@@ -246,7 +246,7 @@ const COLUMNS: { key: 'name' | 'phone' | 'source' | 'created_at' | 'status' | 'c
   { key: 'city', label: 'City' },
   { key: 'note', label: 'Notes or remarks' },
 ];
-const RESULT_LABELS: Record<string, string> = { won: 'Bought', lost: 'Not interested', no_response: 'No answer' };
+const RESULT_LABELS: Record<string, string> = { won: 'Bought', lost: 'Not interested', no_response: 'No answer', junk: 'Fake or wrong number' };
 
 function Review({ draft, error, onBack, onAdd }: {
   draft: Draft;

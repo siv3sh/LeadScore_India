@@ -14,7 +14,7 @@ const FILTERS: { id: LeadFilter; label: string; empty: string }[] = [
   { id: 'ready', label: 'To contact', empty: 'Everyone has been contacted.' },
   { id: 'waiting', label: 'Follow-ups', empty: 'No follow-ups are waiting.' },
   { id: 'bought', label: 'Bought', empty: 'Sales you mark show up here.' },
-  { id: 'closed', label: 'Closed', empty: 'Nobody is marked as not interested or unreachable.' },
+  { id: 'closed', label: 'Closed', empty: 'Nobody is marked as not interested, unreachable or fake.' },
 ];
 
 interface Page {
@@ -205,7 +205,7 @@ function PersonRow({ lead, account, onEdit, onChanged, onError }: {
   );
 }
 
-type Result = 'keep' | 'later' | 'bought' | 'not_interested' | 'reopen';
+type Result = 'keep' | 'later' | 'bought' | 'not_interested' | 'junk' | 'reopen';
 
 function EditSheet({ lead, onClose, onSaved, onDeleted }: {
   lead: LeadView;
@@ -275,6 +275,7 @@ function EditSheet({ lead, onClose, onSaved, onDeleted }: {
             <option value="later">Follow up later</option>
             <option value="bought">Bought</option>
             <option value="not_interested">Not interested</option>
+            <option value="junk">Fake or wrong number</option>
             {lead.state !== 'ready' && <option value="reopen">Put back on the list</option>}
           </select>
         </div>

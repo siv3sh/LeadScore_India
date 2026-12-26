@@ -188,8 +188,9 @@ async function receiveLead(pageId: string, leadId: string, secret: string): Prom
     await update({ error: 'Facebook stopped sharing leads from this Page. Connect again, then download any missed leads from Meta and add the file.' });
     return;
   }
+  let worthTelling: boolean;
   try {
-    await addEnquiry(user, readLead(lead));
+    worthTelling = await addEnquiry(user, readLead(lead));
   } catch (err) {
     if (!(err instanceof UserError)) throw err;
     await update({
@@ -204,7 +205,7 @@ async function receiveLead(pageId: string, leadId: string, secret: string): Prom
     { _id: leadId }, { $set: { expiresAt: new Date(Date.now() + 30 * DAY_MS) } }, { upsert: true }
   );
   await update({ error: null, lastLeadAt: new Date() });
-  await announceEnquiry(user).catch((err) => console.error('Enquiry not announced', err));
+  if (worthTelling) await announceEnquiry(user).catch((err) => console.error('Enquiry not announced', err));
 }
 
 export async function handleMetaWebhook(rawBody: string, signature: string): Promise<200 | 401 | 500> {

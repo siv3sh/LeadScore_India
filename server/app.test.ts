@@ -2,7 +2,7 @@
 import { createHmac, createPublicKey, verify } from 'node:crypto';
 import { MongoClient } from 'mongodb';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Account, ImportSummary, LeadView, MetaView, ResultsView, TodayView } from '../src/types/index.js';
+import type { Account, CostsView, ImportSummary, LeadView, MetaView, ResultsView, TodayView } from '../src/types/index.js';
 
 const uri = process.env.TEST_MONGODB_URI;
 const DB = 'leadscore_test';
@@ -690,6 +690,81 @@ describe.skipIf(!uri)('API', () => {
     const { formCode } = (await call<{ formCode: string }>('PUT', '/form', { on: true })).data;
     await browser()('POST', `/form/${formCode}`, { name: 'Anu', phone: phone(9) });
     expect(await today(call)).toMatchObject({ people: [{ name: 'Anu' }], moreReady: 2 });
+  });
+
+  describe('fake or wrong numbers', () => {
+    const person = async (call: Client) => (await call<{ people: LeadView[] }>('GET', '/people')).data.people[0];
+    const markJunk = async (call: Client) => call('POST', `/people/${(await person(call)).id}/outcome`, { type: 'junk' });
+
+    it('stay closed when a list, the form or a later row brings the number back', async () => {
+      const call = await signedUp();
+      await importCsv(call, [`Asha,${phone(1)},justdial,${day(9)},new`]);
+      expect((await markJunk(call)).data).toMatchObject({ status: 'junk', state: 'done', closedAt: null });
+      for (const status of ['new', 'contacted', 'not interested']) {
+        await importCsv(call, [`Asha,${phone(1)},justdial,${day(0)},${status}`]);
+        expect(await person(call)).toMatchObject({ status: 'junk', state: 'done' });
+      }
+      const { formCode } = (await call<{ formCode: string }>('PUT', '/form', { on: true })).data;
+      expect((await browser()('POST', `/form/${formCode}`, { name: 'Asha', phone: phone(1), note: 'Call me' })).status).toBe(200);
+      expect(await person(call)).toMatchObject({ status: 'junk', note: 'Call me' });
+      expect((await call<{ title: string }>('GET', '/push/message')).data.title).toBe('Nobody to contact right now');
+      expect((await today(call)).people).toEqual([]);
+    });
+    it('can be corrected in the app or the Sheet, and a sale always wins', async () => {
+      const call = await signedUp();
+      await importCsv(call, [`Asha,${phone(1)},justdial,${day(9)},Wrong number`]);
+      expect(await person(call)).toMatchObject({ status: 'junk', note: '' });
+      await importCsv(call, [`Asha,${phone(1)},justdial,${day(9)},contacted`]);
+      expect(await person(call)).toMatchObject({ status: 'contacted', state: 'ready' });
+      await markJunk(call);
+      await call('POST', `/people/${(await person(call)).id}/undo`, {});
+      expect((await person(call)).state).toBe('ready');
+      await markJunk(call);
+      await call('POST', `/people/${(await person(call)).id}/outcome`, { type: 'reopen' });
+      expect((await today(call)).people).toHaveLength(1);
+      await markJunk(call);
+      await importCsv(call, [`Asha,${phone(1)},justdial,${day(9)},won`]);
+      expect(await person(call)).toMatchObject({ status: 'won', state: 'done' });
+    });
+    it('do not use up the plan from a list, and come back from an export as they were', async () => {
+      const call = await signedUp();
+      const summary = (await importCsv(call, [`Asha,${phone(1)},justdial,${day(9)},fake`, `Asha,${phone(1)},justdial,${day(1)},new`])).data;
+      expect(summary).toMatchObject({ added: 0, history: 1 });
+      expect((await call<string>('GET', '/people/export')).data).toContain('fake or wrong number');
+      const other = await signedUp('b@shop.in');
+      await importCsv(other, [`Asha,${phone(1)},justdial,${day(1)},fake or wrong number`]);
+      expect((await person(other)).status).toBe('junk');
+      expect((await call<ResultsView>('GET', '/results')).data).toMatchObject({ sales: 0, sources: [{ source: 'justdial', total: 1, bought: 0, junk: 1 }] });
+    });
+  });
+
+  it('compares what each source cost with that month’s enquiries, for its own business only', async () => {
+    const now = new Date();
+    const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const last = new Date(now.getFullYear(), now.getMonth(), 0);
+    const lastMonth = `${last.getFullYear()}-${String(last.getMonth() + 1).padStart(2, '0')}`;
+    const lastDay = last.toLocaleDateString('en-GB');
+    const [call, other] = [await signedUp(), await signedUp('b@shop.in')];
+    await importCsv(call, [
+      `A,${phone(1)},justdial,${day(0)},won`, `B,${phone(2)},justdial,${day(0)},fake`, `C,${phone(3)},justdial,${day(0)},new`,
+      `D,${phone(4)},justdial,${lastDay},won`, `E,${phone(5)},my shop.fair,${day(0)},new`, `F,${phone(6)},justdial,,won`,
+    ]);
+    const put = (body: object) => call<CostsView>('PUT', '/costs', body);
+    expect((await put({ month, source: 'Justdial', amount: 3000 })).data.sources[0]).toEqual({ source: 'justdial', total: 3, bought: 1, junk: 1, spent: 3000 });
+    expect((await put({ month, source: 'my shop.fair', amount: 100 })).status).toBe(200);
+    expect((await put({ month, source: 'google', amount: 50 })).data.sources).toContainEqual({ source: 'google', total: 0, bought: 0, junk: 0, spent: 50 });
+    expect((await call<CostsView>('GET', `/costs?month=${lastMonth}`)).data.sources).toEqual([{ source: 'justdial', total: 1, bought: 1, junk: 0, spent: 0 }]);
+    expect((await other<CostsView>('GET', `/costs?month=${month}`)).data.sources).toEqual([]);
+    expect((await put({ month, source: 'google', amount: 0 })).data.sources.map((s) => s.source)).not.toContain('google');
+
+    for (const bad of [
+      { amount: -1 }, { amount: '' }, { amount: null }, { amount: 2e9 }, { source: 'nowhere' }, { source: { $ne: 1 } },
+      { month: '2026-13' }, { month: '2099-01' }, { month: '' },
+    ]) expect((await put({ month, source: 'justdial', amount: 5, ...bad })).status).toBe(400);
+    expect((await call('GET', '/costs')).status).toBe(400);
+    expect((await browser()('GET', `/costs?month=${month}`)).status).toBe(401);
+    await call('POST', '/me/delete', { password: 'long-enough-1' });
+    expect(await db().collection('costs').countDocuments()).toBe(0);
   });
 
   it('keeps people who use it signed in, and only them', async () => {
