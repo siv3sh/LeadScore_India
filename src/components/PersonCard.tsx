@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { MessageCircle, Phone } from 'lucide-react';
+import { Select } from '@/components/Select';
 import { daysUntil, formatINR, formatSource, relativeDay, telLink, whatsappHref } from '@/lib/display';
 import { suggestedTemplate, WA_TEMPLATES, whatsappTemplateMessage, type WaTemplateId } from '@/lib/outreach';
 import type { Account, LeadView, Outcome } from '@/types';
@@ -62,20 +63,14 @@ export function PersonCard({ lead, account, onContact, onSkip }: PersonCardProps
         <p lang={account.language} className="rounded-xl rounded-tl-none bg-chat-light px-4 py-3 text-green-950">
           {message}
         </p>
-        <label className="mt-2 flex items-center gap-2 text-base text-slate-700">
-          Change message
-          <select
-            value={template}
-            onChange={(e) => setTemplate(e.target.value as WaTemplateId)}
-            className="min-h-11 bg-transparent font-medium text-ink underline underline-offset-4"
-          >
-            {WA_TEMPLATES.map((option) => (
-              <option key={option.id} value={option.id}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="mt-2 flex items-center gap-2 text-base text-slate-700">
+          <label htmlFor="message-choice" className="shrink-0">Change message</label>
+          <Select
+            id="message-choice" value={template} onChange={setTemplate}
+            options={WA_TEMPLATES.map((option) => ({ value: option.id, label: option.label }))}
+            className="min-h-11 min-w-0 rounded font-medium text-ink underline underline-offset-4"
+          />
+        </div>
       </div>
 
       <div className="mt-3 grid grid-cols-2 gap-3">

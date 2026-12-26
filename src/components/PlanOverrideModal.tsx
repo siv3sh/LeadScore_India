@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Loader2 } from 'lucide-react';
+import { Select } from '@/components/Select';
 import { Notice, Sheet } from '@/components/ui';
 import { applyPlanOverride, expiryFromDays, type AdminUserRow } from '@/lib/adminApi';
 import { formatTrialEnd } from '@/lib/trial';
@@ -58,36 +59,17 @@ export default function PlanOverrideModal({ row, onClose, onSaved }: PlanOverrid
             <label htmlFor="override-plan" className="field-label">
               Plan
             </label>
-            <select
-              id="override-plan"
-              value={plan}
-              onChange={(e) => setPlan(e.target.value as PlanType)}
-              className="input-field"
-            >
-              {PLANS.map((option) => (
-                <option key={option.id} value={option.id}>
-                  {option.name} · {option.lead_limit.toLocaleString('en-IN')} leads/mo
-                </option>
-              ))}
-            </select>
+            <Select
+              id="override-plan" value={plan} onChange={setPlan}
+              options={PLANS.map((option) => ({ value: option.id, label: `${option.name} · ${option.lead_limit.toLocaleString('en-IN')} leads/mo` }))}
+            />
           </div>
 
           <div>
             <label htmlFor="override-status" className="field-label">
               Status
             </label>
-            <select
-              id="override-status"
-              value={status}
-              onChange={(e) => setStatus(e.target.value as SubStatus)}
-              className="input-field"
-            >
-              {STATUS_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
+            <Select id="override-status" value={status} onChange={setStatus} options={STATUS_OPTIONS} />
             {status !== 'active' && (
               <p className="text-base text-amber-700 mt-1.5">
                 Only an active subscription grants its plan limit. This account will be held to the

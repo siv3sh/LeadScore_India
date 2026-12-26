@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ChevronLeft, FileUp } from 'lucide-react';
+import { Select } from '@/components/Select';
 import { FormLink } from '@/components/FormLink';
 import { AddChoices, WAYS } from '@/components/AddChoices';
 import { MetaAds } from '@/components/MetaAds';
@@ -194,7 +195,7 @@ function OnePerson() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [added, setAdded] = useState<string | null>(null);
-  const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+  const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm({ ...form, [key]: e.target.value });
 
   async function submit(e: React.FormEvent) {
@@ -228,9 +229,10 @@ function OnePerson() {
       </div>
       <div>
         <label htmlFor="new-source" className="field-label">Where they came from</label>
-        <select id="new-source" value={form.source} onChange={set('source')} className="input-field">
-          {SOURCES.map((source) => <option key={source} value={source}>{formatSource(source)}</option>)}
-        </select>
+        <Select
+          id="new-source" value={form.source} onChange={(source) => setForm({ ...form, source })}
+          options={SOURCES.map((source) => ({ value: source, label: formatSource(source) }))}
+        />
       </div>
       <div>
         <label htmlFor="new-note" className="field-label">Note (optional)</label>
@@ -306,14 +308,12 @@ function Review({ draft, error, onBack, onAdd }: {
             {COLUMNS.map(({ key, label }) => (
               <div key={key}>
                 <label htmlFor={`column-${key}`} className="field-label">{label}</label>
-                <select
-                  id={`column-${key}`} className="input-field"
-                  value={draft.headers.includes(mapping[key] ?? '') ? mapping[key] : ''}
-                  onChange={(e) => setMapping({ ...mapping, [key]: e.target.value })}
-                >
-                  <option value="">Not in my list</option>
-                  {draft.headers.map((header, i) => <option key={i} value={header}>{header}</option>)}
-                </select>
+                <Select
+                  id={`column-${key}`}
+                  value={draft.headers.includes(mapping[key] ?? '') ? mapping[key]! : ''}
+                  onChange={(header) => setMapping({ ...mapping, [key]: header })}
+                  options={[{ value: '', label: 'Not in my list' }, ...draft.headers.map((header) => ({ value: header, label: header }))]}
+                />
               </div>
             ))}
           </div>

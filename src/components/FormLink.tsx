@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import qrcode from 'qrcode-generator';
+import { Select } from '@/components/Select';
 import { Notice } from '@/components/ui';
 import { api, errorText } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -95,9 +96,10 @@ export function FormLink({ account }: { account: Account }) {
       <section>
         <h2 className="text-lg font-semibold">Share the link</h2>
         <label htmlFor="form-place" className="field-label mt-2">Where will you put it?</label>
-        <select id="form-place" value={source} onChange={(e) => { setSource(e.target.value); setCopied(false); }} className="input-field">
-          {PLACES.map((place) => <option key={place.source} value={place.source}>{place.label}</option>)}
-        </select>
+        <Select
+          id="form-place" value={source} onChange={(next) => { setSource(next); setCopied(false); }}
+          options={PLACES.map((place) => ({ value: place.source, label: place.label }))}
+        />
         <input aria-label="Form link" readOnly value={link} onFocus={(e) => e.target.select()} className="input-field mt-3" />
         <div className="mt-3 flex flex-wrap gap-3">
           <button

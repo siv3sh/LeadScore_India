@@ -7,6 +7,7 @@ import {
   Search,
   SlidersHorizontal,
 } from 'lucide-react';
+import { Select } from '@/components/Select';
 import { useAuth } from '@/lib/auth';
 import BrandLogo from '@/components/BrandLogo';
 import {
@@ -142,19 +143,10 @@ export default function AdminPage() {
               className="input-field pl-9"
             />
           </div>
-          <select
-            value={planFilter}
-            onChange={(e) => setPlanFilter(e.target.value)}
-            aria-label="Filter by plan"
-            className="input-field sm:w-48"
-          >
-            <option value="all">All plans</option>
-            {PLANS.map((plan) => (
-              <option key={plan.id} value={plan.id}>
-                {plan.name}
-              </option>
-            ))}
-          </select>
+          <Select
+            id="plan-filter" label="Filter by plan" value={planFilter} onChange={setPlanFilter} className="input-field sm:w-48"
+            options={[{ value: 'all', label: 'All plans' }, ...PLANS.map((plan) => ({ value: plan.id, label: plan.name }))]}
+          />
         </div>
 
         <div className="card overflow-hidden">

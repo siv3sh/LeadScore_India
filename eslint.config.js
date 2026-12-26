@@ -23,6 +23,8 @@ export default tseslint.config(
         'warn',
         { allowConstantExport: true },
       ],
+      // Browser dropdowns look different on every phone.
+      'no-restricted-syntax': ['error', { selector: "JSXOpeningElement[name.name='select']", message: 'Use components/Select.' }],
     },
   }
 );

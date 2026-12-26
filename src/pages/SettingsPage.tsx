@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Select } from '@/components/Select';
 import { Invite } from '@/components/Invite';
 import { MetaAds } from '@/components/MetaAds';
 import Plans from '@/components/Plans';
@@ -87,7 +88,7 @@ function Business({ account }: { account: Account }) {
     customMessage: account.customMessage ?? '',
   });
   const [state, setState] = useState<{ tone: 'error' | 'success'; text: string } | null>(null);
-  const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
+  const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     setState(null);
     setForm({ ...form, [key]: e.target.value });
   };
@@ -115,9 +116,10 @@ function Business({ account }: { account: Account }) {
         </div>
         <div>
           <label htmlFor="set-language" className="field-label">Message language</label>
-          <select id="set-language" value={form.language} onChange={set('language')} className="input-field">
-            {LANGUAGES.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
-          </select>
+          <Select
+            id="set-language" value={form.language} onChange={(language) => { setState(null); setForm({ ...form, language }); }}
+            options={LANGUAGES.map(({ id, label }) => ({ value: id, label }))}
+          />
         </div>
       </div>
       <p lang={form.language} className="rounded-xl rounded-tl-none bg-chat-light px-4 py-3 text-green-950">

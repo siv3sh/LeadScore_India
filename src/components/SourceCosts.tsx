@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Select } from '@/components/Select';
 import { Notice } from '@/components/ui';
 import { api, errorText } from '@/lib/api';
 import { SOURCES } from '@/lib/csvParser';
@@ -73,12 +74,11 @@ export function SourceCosts() {
     <section className="mt-10">
       <h2 className="text-xl font-semibold">What each buyer cost you</h2>
       <label htmlFor="cost-month" className="field-label mt-4">Month</label>
-      <select
+      <Select
         id="cost-month" value={month} disabled={busy} className="input-field sm:w-64"
-        onChange={(e) => { setMonth(e.target.value); setSource(''); setAmount(''); }}
-      >
-        {months.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
-      </select>
+        options={months.map(({ id, label }) => ({ value: id, label }))}
+        onChange={(next) => { setMonth(next); setSource(''); setAmount(''); }}
+      />
 
       {shown && shown.length === 0 && <p className="mt-4 text-slate-700">Nobody on your list has an enquiry date in this month.</p>}
       {shown && shown.length > 0 && (
@@ -109,10 +109,7 @@ export function SourceCosts() {
         <div className="grid sm:grid-cols-2 gap-4">
           <div>
             <label htmlFor="cost-source" className="field-label">Who you paid</label>
-            <select id="cost-source" required value={source} onChange={(e) => choose(e.target.value)} className="input-field">
-              <option value="">Choose</option>
-              {options.map((id) => <option key={id} value={id}>{formatSource(id)}</option>)}
-            </select>
+            <Select id="cost-source" value={source} onChange={choose} options={options.map((id) => ({ value: id, label: formatSource(id) }))} />
           </div>
           <div>
             <label htmlFor="cost-amount" className="field-label">Paid that month in ₹</label>
@@ -124,7 +121,7 @@ export function SourceCosts() {
         </div>
         <p className="text-base text-slate-700">For a yearly package, enter one month’s share. Enter 0 to remove a cost.</p>
         {error && <Notice tone="error">{error}</Notice>}
-        <button disabled={busy || !shown} className="btn-primary">Save cost</button>
+        <button disabled={busy || !shown || !source} className="btn-primary">Save cost</button>
       </form>}
     </section>
   );

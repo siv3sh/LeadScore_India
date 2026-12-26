@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { MessageCircle, Phone, Search } from 'lucide-react';
+import { Select } from '@/components/Select';
 import { displayName, historyText } from '@/components/PersonCard';
 import { Notice, Sheet, Spinner } from '@/components/ui';
 import { api, errorText } from '@/lib/api';
@@ -270,14 +271,17 @@ function EditSheet({ lead, onClose, onSaved, onDeleted }: {
         </p>
         <div>
           <label htmlFor="person-result" className="field-label">What happened</label>
-          <select id="person-result" value={result} onChange={(e) => setResult(e.target.value as Result)} className="input-field">
-            <option value="keep">No change</option>
-            <option value="later">Follow up later</option>
-            <option value="bought">Bought</option>
-            <option value="not_interested">Not interested</option>
-            <option value="junk">Fake or wrong number</option>
-            {lead.state !== 'ready' && <option value="reopen">Put back on the list</option>}
-          </select>
+          <Select<Result>
+            id="person-result" value={result} onChange={setResult}
+            options={[
+              { value: 'keep', label: 'No change' },
+              { value: 'later', label: 'Follow up later' },
+              { value: 'bought', label: 'Bought' },
+              { value: 'not_interested', label: 'Not interested' },
+              { value: 'junk', label: 'Fake or wrong number' },
+              ...(lead.state !== 'ready' ? [{ value: 'reopen' as const, label: 'Put back on the list' }] : []),
+            ]}
+          />
         </div>
         {result === 'bought' && (
           <div>
