@@ -90,8 +90,36 @@ export function loginUrl(redirectUri: string, state: string): string {
   })}`;
 }
 
-/** Connects every Page the person ticked in Facebook's own window. Returns how many. */
-export async function connectPages(user: UserDoc, code: string, redirectUri: string): Promise<number> {
+interface FacebookPage {
+  id: string;
+  name: string;
+  access_token?: string;
+}
+
+/** The Pages the person ticked, and any permission Facebook held back. */
+async function sharedPages(userToken: string): Promise<{ pages: FacebookPage[]; missing: string[] }> {
+  const { id, secret } = requireKeys();
+  const [{ data: listed }, { data: granted }] = await Promise.all([
+    graph<{ data: FacebookPage[] }>('me/accounts', { fields: 'id,name,access_token', limit: '100', access_token: userToken }),
+    graph<{ data: { scopes?: string[]; granular_scopes?: { target_ids?: string[] }[] } }>('debug_token', {
+      input_token: userToken, access_token: `${id}|${secret}`,
+    }),
+  ]);
+  const missing = SCOPES.split(',').filter((scope) => !granted.scopes?.includes(scope));
+  if (listed.length > 0) return { pages: listed, missing };
+  // Facebook leaves some Pages owned by a business account out of that list, but still names what was ticked.
+  const ticked = [...new Set((granted.granular_scopes ?? []).flatMap((scope) => scope.target_ids ?? []))];
+  const found = await Promise.allSettled(
+    // The ids also cover ad accounts, which simply fail here.
+    ticked.slice(0, 100).map((target) => graph<FacebookPage>(target, { fields: 'id,name,access_token', access_token: userToken }))
+  );
+  return { pages: found.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : [])), missing };
+}
+
+export type ConnectResult = 'connected' | 'none' | 'permissions' | 'refused';
+
+/** Connects every Page the person ticked in Facebook's own window. */
+export async function connectPages(user: UserDoc, code: string, redirectUri: string): Promise<ConnectResult> {
   const { id, secret } = requireKeys();
   await ensureIndexes();
   const app = { client_id: id, client_secret: secret };
@@ -100,10 +128,8 @@ export async function connectPages(user: UserDoc, code: string, redirectUri: str
   const long = await graph<{ access_token: string }>('oauth/access_token', {
     ...app, grant_type: 'fb_exchange_token', fb_exchange_token: short.access_token,
   });
-  const { data } = await graph<{ data: { id: string; name: string; access_token?: string }[] }>('me/accounts', {
-    fields: 'id,name,access_token', limit: '100', access_token: long.access_token,
-  });
-  const usable = data.filter((page) => /^\d+$/.test(page.id) && page.access_token);
+  const { pages, missing } = await sharedPages(long.access_token);
+  const usable = pages.filter((page) => /^\d+$/.test(page.id) && page.access_token);
   const results = await Promise.allSettled(
     usable.map(async (page) => {
       const token = page.access_token!;
@@ -117,7 +143,10 @@ export async function connectPages(user: UserDoc, code: string, redirectUri: str
     })
   );
   for (const result of results) if (result.status === 'rejected') console.error('Page not connected:', String(result.reason));
-  return results.filter((result) => result.status === 'fulfilled').length;
+  if (results.some((result) => result.status === 'fulfilled')) return 'connected';
+  console.error(`No Page connected. Shared: ${pages.length}, usable: ${usable.length}, permissions missing: ${missing.join(', ') || 'none'}`);
+  if (missing.length > 0) return 'permissions';
+  return usable.length > 0 ? 'refused' : 'none';
 }
 
 export async function getMeta(user: UserDoc): Promise<MetaView> {

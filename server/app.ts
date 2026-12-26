@@ -505,7 +505,7 @@ app.get('/meta/callback', async (c) => {
   const code = c.req.query('code');
   if (!code) return finish('cancelled');
   try {
-    return finish((await meta.connectPages(c.var.user, code, returnTo(c, META_RETURN))) > 0 ? 'connected' : 'none');
+    return finish(await meta.connectPages(c.var.user, code, returnTo(c, META_RETURN)));
   } catch (err) {
     console.error('Meta not connected:', String(err));
     return finish('failed');

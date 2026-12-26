@@ -813,11 +813,19 @@ describe.skipIf(!uri)('API', () => {
 
   describe('Meta ads', () => {
     const secret = 'meta-secret';
+    const asha = { id: '55', name: 'Asha Sofas', access_token: 'page-token' };
+    const allowed = ['leads_retrieval', 'pages_manage_metadata', 'pages_show_list', 'pages_read_engagement', 'ads_management'];
     let lead: () => Response;
+    let subscribe: () => Response;
+    let listed: object[];
+    let granted: { scopes: string[]; granular_scopes?: object[] };
     let calls: string[];
     beforeEach(() => {
       Object.assign(process.env, { META_APP_ID: '1', META_APP_SECRET: secret, META_VERIFY_TOKEN: 'verify-me' });
       calls = [];
+      listed = [asha];
+      granted = { scopes: allowed };
+      subscribe = () => Response.json({ success: true });
       lead = () => Response.json({
         platform: 'ig',
         field_data: [
@@ -829,8 +837,11 @@ describe.skipIf(!uri)('API', () => {
         const { pathname } = new URL(url);
         calls.push(`${init?.method} ${pathname}`);
         if (pathname.endsWith('/oauth/access_token')) return Response.json({ access_token: 'user-token' });
-        if (pathname.endsWith('/me/accounts')) return Response.json({ data: [{ id: '55', name: 'Asha Sofas', access_token: 'page-token' }] });
-        if (pathname.endsWith('/subscribed_apps')) return Response.json({ success: true });
+        if (pathname.endsWith('/me/accounts')) return Response.json({ data: listed });
+        if (pathname.endsWith('/debug_token')) return Response.json({ data: granted });
+        if (pathname.endsWith('/subscribed_apps')) return subscribe();
+        if (pathname.endsWith('/55')) return Response.json(asha);
+        if (pathname.endsWith('/act99')) return Response.json({ error: { message: 'Not a Page' } }, { status: 400 });
         return lead();
       });
     });
@@ -873,6 +884,27 @@ describe.skipIf(!uri)('API', () => {
       expect((await today(call)).people).toEqual([]);
       expect((await today(other)).empty).toBe(true);
       expect((await deliver('902', secret, '77')).status).toBe(200);
+    });
+    it('finds a ticked Page that Facebook leaves out of its list', async () => {
+      const call = await signedUp();
+      listed = [];
+      granted = { scopes: allowed, granular_scopes: [{ scope: 'pages_show_list', target_ids: ['55'] }, { scope: 'ads_management', target_ids: ['act99', '55'] }] };
+      await connected(call);
+      expect(await page(call)).toMatchObject({ id: '55', name: 'Asha Sofas' });
+    });
+    it('says why no Page was connected', async () => {
+      const call = await signedUp();
+      const tryIt = async () => {
+        const { state, back } = await connect(call);
+        return (await back(`code=x&state=${state}`)).headers.get('location');
+      };
+      subscribe = () => Response.json({ error: { message: 'No' } }, { status: 403 });
+      expect(await tryIt()).toBe('/settings?meta=refused#ads');
+      listed = [];
+      expect(await tryIt()).toBe('/settings?meta=none#ads');
+      granted = { scopes: ['pages_show_list'] };
+      expect(await tryIt()).toBe('/settings?meta=permissions#ads');
+      expect((await call<MetaView>('GET', '/meta')).data.pages).toEqual([]);
     });
     it('refuses forged leads and logins', async () => {
       const call = await signedUp();

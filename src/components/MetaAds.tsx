@@ -7,7 +7,9 @@ import type { MetaView } from '@/types';
 
 const AFTER: Record<string, { tone: 'error' | 'success'; text: string }> = {
   connected: { tone: 'success', text: 'Connected. New leads from your ads will join your list by themselves.' },
-  none: { tone: 'error', text: 'No Page was connected. Try again and tick the Page your ads use. You need permission to run ads on it.' },
+  none: { tone: 'error', text: 'Facebook did not share a Page. Try again, choose “Edit settings” if Facebook offers it, and tick the Page your ads use. You must be an admin of that Page.' },
+  permissions: { tone: 'error', text: 'Facebook did not give LeadScore every permission it needs. Try again, choose “Edit settings” if Facebook offers it, and leave everything switched on.' },
+  refused: { tone: 'error', text: 'Facebook shared your Page but would not send its leads here. Check that you have full control of the Page, then try again.' },
   cancelled: { tone: 'error', text: 'Facebook was closed before it finished, so nothing was connected.' },
   failed: { tone: 'error', text: 'Facebook did not finish connecting. Please try again.' },
 };
