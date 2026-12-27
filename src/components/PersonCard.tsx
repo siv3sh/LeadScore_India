@@ -78,7 +78,7 @@ export function PersonCard({ lead, account, onContact, onSkip, onLater }: Person
           <span><span className="sr-only">Why now: </span>{lead.reason.replace(/ · /g, ', ')}</span>
         </p>
       )}
-      {lead.note && <p className="mt-2 border-l-4 border-amber-400 pl-3 whitespace-pre-wrap">{lead.note}</p>}
+      {lead.note && <p className="mt-2 border-l-4 border-amber-400 pl-3 whitespace-pre-wrap [overflow-wrap:anywhere]">{lead.note}</p>}
 
       <div className="mt-4">
         <p lang={account.language} className="rounded-2xl rounded-tl-md bg-chat-light px-4 py-3 text-green-950">

@@ -1,6 +1,7 @@
 import type { Priority } from '../types/index.js';
 import { RESOLVED_STATUSES, SOURCES, type RawLead } from './csvParser.js';
 import { formatSource } from './display.js';
+import { readWords } from './words.js';
 
 export interface ScoredLead extends RawLead {
   conversion_probability: number;
@@ -66,6 +67,12 @@ const MAX_TRAINING_ROWS = 5000;
 
 const DAY_MS = 86400000;
 
+const FRESH_DAYS = 7;
+const COLD_DAYS = 180;
+
+/** More than this is a paragraph, not a reason. */
+const MAX_REASONS = 3;
+
 /**
  * Starting belief, in log-odds, about sources that usually convert better. Past
  * results override it as they accumulate.
@@ -83,8 +90,14 @@ function recencyFor(lead: RawLead, ageDays: number): number {
   if (lead.status === 'won' || lead.status === 'lost') return 0;
   const noReply = lead.status === 'no_response' ? -0.4 : 0;
   if (!lead.created_at) return noReply;
-  if (ageDays <= 7) return noReply + 0.4;
-  return noReply + (ageDays > 90 ? -0.6 : 0);
+  // Even for a week, then falling steadily, and no further after six months.
+  const faded = Math.log(Math.max(ageDays, FRESH_DAYS) / FRESH_DAYS) / Math.log(COLD_DAYS / FRESH_DAYS);
+  return noReply + 0.4 - Math.min(1, faded);
+}
+
+/** Age, and what they wrote. Neither can be learned from finished people. */
+function adjustmentFor(lead: RawLead, ageDays: number): number {
+  return recencyFor(lead, ageDays) + readWords(lead.note, lead.created_at ? ageDays : null).weight;
 }
 
 /** Drops age (the first feature) from what the model may learn; see recencyFor. */
@@ -194,7 +207,12 @@ function computeMeanStd(features: number[][]): { mean: number[]; std: number[] }
       std[j] += diff * diff;
     }
   }
-  for (let j = 0; j < d; j++) std[j] = Math.sqrt(std[j] / n);
+  for (let j = 0; j < d; j++) {
+    std[j] = Math.sqrt(std[j] / n);
+    // A column of equal values can still differ from its own mean by a rounding
+    // error. Dividing by that sent new enquiries to exactly 0 or 1.
+    if (std[j] < 1e-9) std[j] = 0;
+  }
 
   return { mean, std };
 }
@@ -439,7 +457,11 @@ function reasonBuilder(pastLeads: RawLead[]): (lead: RawLead) => string {
 
   return (lead) => {
     const parts: string[] = [];
+    const created = parseDate(lead.created_at);
+    // Read by a person today, so unlike the score this is measured from now.
+    const days = created === null ? null : Math.floor((Date.now() - created) / DAY_MS);
     if (lead.bought_before) parts.push('bought from you before');
+    parts.push(...readWords(lead.note, days).reasons);
     const past = bySource.get(lead.source);
     if (past && past.total >= MIN_ROWS_FOR_REASON && won > 0) {
       const better = past.won / past.total > won / pastLeads.length;
@@ -448,14 +470,11 @@ function reasonBuilder(pastLeads: RawLead[]): (lead: RawLead) => string {
       parts.push(`${formatSource(lead.source)} enquiries usually buy more often`);
     }
 
-    const created = parseDate(lead.created_at);
-    if (created !== null) {
-      // Read by a person today, so unlike the score this is measured from now.
-      const days = Math.floor((Date.now() - created) / DAY_MS);
-      if (days <= 7) parts.push('recent enquiry');
+    if (days !== null) {
+      if (days <= FRESH_DAYS) parts.push('recent enquiry');
       else if (days > 90) parts.push('enquired over 3 months ago');
     }
-    const text = parts.join(' · ');
+    const text = parts.slice(0, MAX_REASONS).join(' · ');
     return text.charAt(0).toUpperCase() + text.slice(1);
   };
 }
@@ -595,7 +614,7 @@ export function scoreLeads(
     predict(
       finalModel,
       learnable(features[i]),
-      priorFor(lead) + recencyFor(lead, Math.expm1(features[i][0]))
+      priorFor(lead) + adjustmentFor(lead, Math.expm1(features[i][0]))
     )
   );
 
@@ -616,8 +635,7 @@ export function scoreLeads(
 
 /**
  * Fallback for files too small or too one-sided to fit anything. Ranks on the
- * two signals that need no training, and never touches `status` — scoring a
- * lead partly on whether it already converted is not a prediction.
+ * starting beliefs alone, which need no training.
  */
 function scoreWithoutTraining(
   rawLeads: RawLead[],
@@ -625,16 +643,8 @@ function scoreWithoutTraining(
   warnings: string[],
   reasonFor: (lead: RawLead) => string
 ): ScoringResult {
-  const probabilities = rawLeads.map((lead, i) => {
-    // features[i][0] is log1p(ageDays); recent leads rank above stale ones.
-    const ageDays = Math.expm1(features[i][0]);
-    let score = 0.5;
-    if (lead.source === 'referral') score += 0.15;
-    else if (lead.source === 'walkin') score += 0.1;
-    if (lead.bought_before) score += 0.2;
-    score += recencyFor(lead, ageDays) * 0.25;
-    return Math.min(0.95, Math.max(0.05, score));
-  });
+  // features[i][0] is log1p(ageDays).
+  const probabilities = rawLeads.map((lead, i) => sigmoid(priorFor(lead) + adjustmentFor(lead, Math.expm1(features[i][0]))));
 
   return {
     scoredLeads: buildScoredLeads(rawLeads, probabilities, reasonFor),

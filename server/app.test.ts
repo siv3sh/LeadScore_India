@@ -247,6 +247,20 @@ describe.skipIf(!uri)('API', () => {
       expect(lead).toMatchObject({ name: 'Anu', note: 'Now a table\nBlue sofa', state: 'ready', attempts: 0 });
       expect((await call<ResultsView>('GET', '/results')).data).toMatchObject({ sales: 1, saleValue: 5000 });
     });
+    it('puts today’s likeliest enquiry first, and ranks again when a note changes', async () => {
+      const call = await signedUp();
+      const { formCode } = (await call<{ formCode: string }>('PUT', '/form', { on: true })).data;
+      const visitor = browser();
+      for (const [i, note] of ['Need a sofa this week', 'Blue sofa', 'Just checking'].entries()) {
+        await visitor('POST', `/form/${formCode}`, { name: `P${i}`, phone: phone(i + 1), note });
+      }
+      const { people } = await today(call);
+      expect(people.map((p) => p.name)).toEqual(['P0', 'P1', 'P2']);
+      expect(people[0].reason).toMatch(/^Wants it soon/);
+      const last = people[2];
+      await call('PATCH', `/people/${last.id}`, { name: last.name, phone: last.phone, city: '', note: 'Need it today, what is the price?' });
+      expect((await today(call)).people[0].name).toBe('P2');
+    });
     it('refuses bad input, bots, floods and closed forms', async () => {
       const call = await signedUp();
       const code = await formOf(call);

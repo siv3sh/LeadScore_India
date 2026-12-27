@@ -6,7 +6,7 @@ Tells a small Indian business who to message today. Add enquiries from Excel, CS
 
 - **Today** shows up to 20 people (each business picks the number). Due follow-ups come first, then new people by rank.
 - Tapping **WhatsApp** or **Call** records the contact and schedules a follow-up in 2 days. The answer (bought, not interested, no answer, later) changes that. After three tries without a reply, the person leaves the list.
-- **Ranking** (`src/lib/ml.ts`) is a logistic regression on source and timing, anchored to a starting belief that referrals and walk-ins buy more often. Age, past purchases and earlier silence adjust it. It runs after an import and once a day, so the order stays put while people work.
+- **Ranking** (`src/lib/ml.ts`) is a logistic regression on source and timing, anchored to a starting belief that referrals and walk-ins buy more often. Age, past purchases, earlier silence and the customer's own words (`src/lib/words.ts`: "need it this week", "just checking", in English, Hindi and Malayalam) adjust it. It runs after an import and once a day, so the order stays put while people work.
 - One record per phone number per business. Importing a list again updates people and keeps work done in the app.
 - Only people to contact count towards the plan. Past results (bought or not interested) are free.
 

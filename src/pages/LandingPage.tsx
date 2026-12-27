@@ -15,18 +15,18 @@ import { PLANS, PLANS_FOR_SALE, yearSaving, type LeadView, type SignInOptions } 
 
 const TRIAL = PLANS[0];
 
-function demoPerson(person: Pick<LeadView, 'name' | 'city' | 'source' | 'reason'>, daysAgo: number): LeadView {
+function demoPerson(person: Pick<LeadView, 'name' | 'city' | 'source' | 'reason' | 'note'>, daysAgo: number): LeadView {
   return {
-    ...person, id: person.name, phone: '', note: '', status: 'new', state: 'ready', followUpAt: null, planned: false,
+    ...person, id: person.name, phone: '', status: 'new', state: 'ready', followUpAt: null, planned: false,
     enquiredAt: new Date(Date.now() - daysAgo * 86400000).toISOString(),
     lastContactedAt: null, lastVia: null, attempts: 0, closedAt: null, saleAmount: null, priority: 'high', demo: true,
   };
 }
 
 const DEMO: LeadView[] = [
-  demoPerson({ name: 'Sneha Pillai', city: 'Thrissur', source: 'referral', reason: '6 of 14 past Referral enquiries bought, more than usual' }, 2),
-  demoPerson({ name: 'Imran Khan', city: 'Kochi', source: 'walkin', reason: '5 of 16 past Walk-in enquiries bought, more than usual · recent enquiry' }, 5),
-  demoPerson({ name: 'Lakshmi Devi', city: 'Palakkad', source: 'ig', reason: 'Bought from you before' }, 45),
+  demoPerson({ name: 'Sneha Pillai', city: 'Thrissur', source: 'referral', note: 'Need a dining table this week', reason: 'Wants it soon · 6 of 14 past Referral enquiries bought, more than usual' }, 2),
+  demoPerson({ name: 'Imran Khan', city: 'Kochi', source: 'walkin', note: '', reason: '5 of 16 past Walk-in enquiries bought, more than usual · recent enquiry' }, 5),
+  demoPerson({ name: 'Lakshmi Devi', city: 'Palakkad', source: 'ig', note: '', reason: 'Bought from you before' }, 45),
 ];
 
 function StartFree({ onSky = false }: { onSky?: boolean }) {

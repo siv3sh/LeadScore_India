@@ -83,7 +83,7 @@ function toView(lead: LeadDoc): LeadView {
 
 type RankFields = Pick<
   LeadDoc,
-  '_id' | 'source' | 'status' | 'state' | 'enquiredAt' | 'boughtBefore' | 'score' | 'priority' | 'reason'
+  '_id' | 'source' | 'status' | 'state' | 'enquiredAt' | 'boughtBefore' | 'note' | 'score' | 'priority' | 'reason'
 >;
 
 function toRawLead(lead: RankFields): RawLead {
@@ -101,6 +101,7 @@ function toRawLead(lead: RankFields): RawLead {
     // A fake lead is a lead that did not sell, which counts against its source.
     status: lead.state === 'waiting' ? 'contacted' : lead.status === 'junk' ? 'lost' : lead.status,
     bought_before: lead.boughtBefore,
+    note: lead.note,
   };
 }
 
@@ -112,7 +113,7 @@ export async function rankLeads(userId: ObjectId): Promise<void> {
       { userId },
       {
         projection: {
-          source: 1, status: 1, state: 1, enquiredAt: 1, boughtBefore: 1, score: 1, priority: 1, reason: 1,
+          source: 1, status: 1, state: 1, enquiredAt: 1, boughtBefore: 1, note: 1, score: 1, priority: 1, reason: 1,
         },
       }
     )
@@ -471,7 +472,7 @@ export async function getToday(user: UserDoc, extra: number): Promise<Omit<Today
 
   const [done, fresh, due, ready, readyTotal, total] = await Promise.all([
     collection.countDocuments({ userId, lastContactedAt: { $gte: today } }),
-    collection.find({ userId, state: 'ready', enquiredAt: { $gte: today } }).sort({ enquiredAt: -1 }).limit(goal).toArray(),
+    collection.find({ userId, state: 'ready', enquiredAt: { $gte: today } }).sort({ score: -1, enquiredAt: -1 }).limit(goal).toArray(),
     collection
       .find({ userId, state: 'waiting', followUpAt: { $lt: tomorrow } })
       // Days the owner picked come before the automatic ones.
@@ -644,6 +645,8 @@ export async function editLead(
     throw err;
   }
   if (key !== lead.phoneKey) await rememberRemoved(user, lead.phoneKey);
+  // Their words count in the ranking, which runs again when the list is next opened.
+  if (changes.note !== lead.note) await (await users()).updateOne({ _id: user._id }, { $set: { rankedAt: null } });
   return toView({ ...lead, ...update });
 }
 

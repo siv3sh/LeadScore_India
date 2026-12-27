@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SOURCES, validateLeadsForScoring } from './csvParser';
+import { SOURCES, validateLeadsForScoring, type RawLead } from './csvParser';
 import {
   computeAUC,
   engineerFeatures,
@@ -541,5 +541,53 @@ describe('fresh leads and lead age', () => {
     );
     expect(fresh).toBeGreaterThan(month);
     expect(month).toBeGreaterThan(cold);
+  });
+});
+
+describe('past results that all carry the same time of day', () => {
+  it('never push a new enquiry to certainty', () => {
+    for (const hour of [0, 5, 9, 17]) {
+      const at = (daysAgo: number, h: number) => new Date(2026, 10, 30 - daysAgo, h).toISOString();
+      const history = Array.from({ length: 40 }, (_, i) => makeLead({ created_at: at(i, hour), status: i % 4 ? 'lost' : 'won' }));
+      for (const now of [1, 9, 13, 22]) {
+        const [lead] = scoreLeads([makeLead({ status: 'new', created_at: at(-1, now) })], history).scoredLeads;
+        expect(lead.conversion_probability).toBeGreaterThan(0.1);
+        expect(lead.conversion_probability).toBeLessThan(0.6);
+      }
+    }
+  });
+});
+
+describe('what they wrote', () => {
+  const ranked = (notes: string[], history: RawLead[], daysAgo = 0) => {
+    const created_at = new Date(Date.now() - daysAgo * DAY_MS).toISOString();
+    const { scoredLeads } = scoreLeads(notes.map((note) => makeLead({ status: 'new', note, created_at })), history, Date.now());
+    return scoredLeads;
+  };
+
+  it.each([['with past results', separableLeads(60)], ['without them', []]])('moves people up and down %s', (_, history) => {
+    const [soon, price, plain, later] = ranked(['Need it this week', 'Price?', 'Blue sofa', 'Just checking'], history);
+    expect(soon.conversion_probability).toBeGreaterThan(price.conversion_probability);
+    expect(price.conversion_probability).toBeGreaterThan(plain.conversion_probability);
+    expect(plain.conversion_probability).toBeGreaterThan(later.conversion_probability);
+    expect(soon.score_reason).toMatch(/^Wants it soon · /);
+    expect(later.score_reason).toMatch(/^May not buy soon · /);
+  });
+
+  it('does not learn from notes on finished people', () => {
+    const history = separableLeads(60);
+    const noted = history.map((lead) => ({ ...lead, note: lead.status === 'won' ? 'urgent, price?' : 'just checking' }));
+    expect(ranked(['urgent'], noted)[0].conversion_probability).toBe(ranked(['urgent'], history)[0].conversion_probability);
+  });
+
+  it('gives three reasons at most', () => {
+    const [lead] = ranked(['Need 3 seater today, price?'], separableLeads(60));
+    expect(lead.score_reason.split(' · ')).toHaveLength(3);
+  });
+
+  it('lowers people a little each week rather than at once', () => {
+    const scores = [7, 8, 30, 80, 100, 180].map((days) => ranked([''], [], days)[0].conversion_probability);
+    expect(scores).toEqual([...scores].sort((a, b) => b - a));
+    expect(new Set(scores).size).toBe(6);
   });
 });
