@@ -57,7 +57,7 @@ function GuideLayout({
         </div>
 
         <nav className="mt-10 pt-5 border-t border-line" aria-label="More guides">
-          <p className="text-xs font-medium text-slate-500 mb-3">More guides</p>
+          <p className="text-xs font-medium text-slate-600 mb-3">More guides</p>
           <ul className="space-y-2">
             {GUIDE_LINKS.map((g) => (
               <li key={g.to}>
@@ -104,7 +104,7 @@ export function WhatsAppLeadListGuidePage() {
       description="How small Indian teams turn a messy lead sheet into a daily WhatsApp + call order — without moving into a full CRM."
     >
       <p>
-        Most Indian D2C and local-service teams do not live in a CRM. Leads arrive from Facebook,
+        Many small Indian businesses do not use a CRM. Leads arrive from Facebook,
         Instagram, Google, referrals, and walk-ins, then sit in a Google Sheet or Excel file. Sales
         happens on WhatsApp and phone calls.
       </p>
@@ -142,9 +142,10 @@ export function RankLeadsGoogleSheetGuidePage() {
       <p>
         If your leads already live in Google Sheets, you should not have to migrate into a new
         database just to know who to call. Share the Sheet as “Anyone with the link can view,”
-        connect it in {COMPANY.tradeName}, and check that the columns were read correctly.
+        connect it in {COMPANY.tradeName}, and check that the columns were read correctly. Anyone who gets
+        that link can see your customers&apos; details, so do not pass it on.
       </p>
-      <h2 className="text-base font-bold text-ink pt-2">Why Sheet-first wins for SMBs</h2>
+      <h2 className="text-base font-bold text-ink pt-2">Why stay in your Sheet</h2>
       <ul className="list-disc pl-5 space-y-2">
         <li>No CRM setup tax — your team already knows the file.</li>
         <li>New WhatsApp enquiries can be pasted into the Sheet the same day.</li>
@@ -174,7 +175,7 @@ export function CallListFromExcelGuidePage() {
         <li>Name and phone (10-digit Indian numbers work; we add +91 for WhatsApp).</li>
         <li>Source (Facebook, Instagram, Google, referral, walk-in…).</li>
         <li>Created / last contacted dates when you have them.</li>
-        <li>Outcomes: converted, not converted, no response — the ranking gets better with these.</li>
+        <li>Outcomes: converted, not converted, no response — the ranking learns from these.</li>
       </ul>
       <p>
         Only the phone number is required. Upload the file and start with today&apos;s list.
