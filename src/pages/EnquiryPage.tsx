@@ -8,15 +8,15 @@ import type { Language } from '@/types';
 const TEXT: Record<Language, Record<'ask' | 'name' | 'phone' | 'note' | 'send' | 'privacy' | 'thanks' | 'soon', string>> = {
   en: {
     ask: 'Send an enquiry', name: 'Your name', phone: 'Phone number', note: 'What are you looking for?', send: 'Send enquiry',
-    privacy: 'They will use your number to call or WhatsApp you about this enquiry.', thanks: 'Thank you', soon: 'Your enquiry has reached them. They will contact you soon.',
+    privacy: 'They will use your number to call or WhatsApp you about this enquiry. Your details are saved for them in LeadScore.', thanks: 'Thank you', soon: 'Your enquiry has reached them. They will contact you soon.',
   },
   hi: {
     ask: 'पूछताछ भेजें', name: 'आपका नाम', phone: 'फ़ोन नंबर', note: 'आपको क्या चाहिए?', send: 'भेजें',
-    privacy: 'इस पूछताछ के बारे में आपको इस नंबर पर कॉल या WhatsApp किया जाएगा।', thanks: 'धन्यवाद', soon: 'आपकी पूछताछ मिल गई है। जल्द ही आपसे संपर्क किया जाएगा।',
+    privacy: 'इस पूछताछ के बारे में आपको इस नंबर पर कॉल या WhatsApp किया जाएगा। आपकी जानकारी उनके लिए LeadScore में सेव होगी।', thanks: 'धन्यवाद', soon: 'आपकी पूछताछ मिल गई है। जल्द ही आपसे संपर्क किया जाएगा।',
   },
   ml: {
     ask: 'അന്വേഷണം അയയ്ക്കുക', name: 'നിങ്ങളുടെ പേര്', phone: 'ഫോൺ നമ്പർ', note: 'എന്താണ് വേണ്ടത്?', send: 'അയയ്ക്കുക',
-    privacy: 'ഈ അന്വേഷണത്തെക്കുറിച്ച് ഈ നമ്പറിൽ വിളിക്കുകയോ WhatsApp ചെയ്യുകയോ ചെയ്യും.', thanks: 'നന്ദി', soon: 'നിങ്ങളുടെ അന്വേഷണം ലഭിച്ചു. ഉടൻ ബന്ധപ്പെടും.',
+    privacy: 'ഈ അന്വേഷണത്തെക്കുറിച്ച് ഈ നമ്പറിൽ വിളിക്കുകയോ WhatsApp ചെയ്യുകയോ ചെയ്യും. നിങ്ങളുടെ വിവരങ്ങൾ അവർക്കായി LeadScore-ൽ സൂക്ഷിക്കും.', thanks: 'നന്ദി', soon: 'നിങ്ങളുടെ അന്വേഷണം ലഭിച്ചു. ഉടൻ ബന്ധപ്പെടും.',
   },
 };
 
@@ -57,7 +57,7 @@ export default function EnquiryPage() {
       name={form?.businessName} lang={form?.language}
       below={
         <p className="mt-5 text-center text-base text-slate-700">
-          Form by <Link to="/" className="link">LeadScore</Link>, <Link to="/privacy" className="link">Privacy</Link>
+          Form by <Link to="/" className="link">LeadScore</Link>
         </p>
       }
     >
@@ -87,8 +87,8 @@ export default function EnquiryPage() {
                 </div>
                 {/* People never see this box; programs that fill in every form do. */}
                 <input name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" value={values.website} onChange={set('website')} className="absolute -left-[9999px]" />
+                <p className="text-base text-slate-700">{words.privacy} <Link to="/privacy" lang="en" className="link">Privacy</Link></p>
                 <button disabled={state === 'sending'} className="btn-primary w-full min-h-12">{words.send}</button>
-                <p className="text-base text-slate-700">{words.privacy}</p>
               </form>
             )}
           </>

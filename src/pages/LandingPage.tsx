@@ -142,7 +142,7 @@ function CostExample() {
 const QUESTIONS = [
   {
     q: 'Is my customer list safe?',
-    a: 'Only your account can see it. We do not sell it or share it with other customers, and you can download or delete everything from Settings.',
+    a: 'No other customer can see it, and we do not sell it. The companies that host LeadScore store it for us. You can download or delete everything from Settings.',
   },
   {
     q: 'Does it send messages by itself?',
@@ -200,7 +200,7 @@ export default function LandingPage() {
             <div className="relative -mt-5 mx-auto w-full max-w-[30rem] lg:col-start-2 lg:-mt-[34rem]">
               <TryIt onDone={setDone} />
               <div className="mt-3 flex items-center justify-between gap-3 px-2 text-slate-700 lg:rounded-full lg:bg-white/90 lg:px-5 lg:py-1.5">
-                <p>Try it. Nothing is sent.</p>
+                <p>Made-up people. Nothing is sent.</p>
                 <p>{done} of {DEMO.length} done</p>
               </div>
             </div>

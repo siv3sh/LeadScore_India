@@ -14,6 +14,7 @@ import { passwordProblem } from '@/lib/password';
 import { COMPANY, LEGAL_LINKS } from '@/lib/company';
 import { relativeDay } from '@/lib/display';
 import { DEFAULT_CUSTOM_MESSAGE, LANGUAGES, whatsappTemplateMessage } from '@/lib/outreach';
+import { rememberUnanswered } from '@/lib/unanswered';
 import { PLANS, type Account, type ImportSummary, type Language } from '@/types';
 
 export default function SettingsPage() {
@@ -233,6 +234,8 @@ function YourData() {
     e.preventDefault();
     try {
       await api('/me/delete', { method: 'POST', body: { password } });
+      // It can hold a customer's name and number.
+      rememberUnanswered('', null);
       navigate('/', { replace: true });
       setAccount(null);
     } catch (err) {

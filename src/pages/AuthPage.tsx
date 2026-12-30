@@ -145,7 +145,8 @@ export default function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
             {forgot ? 'Back to sign in' : 'Forgot your password?'}
           </button>
         )}
-        {mode === 'signup' && (
+        {/* Google makes an account the first time, even from the sign-in page. */}
+        {(mode === 'signup' || (google && !forgot)) && (
           <p className="text-base text-slate-700">
             By creating an account you accept the <Link to="/terms" className="link">terms</Link> and{' '}
             <Link to="/privacy" className="link">privacy policy</Link>.

@@ -145,7 +145,7 @@ function FileWay({ onFile }: { onFile: (file: File) => void }) {
       onDragOver={(e) => { e.preventDefault(); setOver(true); }}
       onDragLeave={() => setOver(false)}
       onDrop={(e) => { e.preventDefault(); setOver(false); const file = e.dataTransfer.files[0]; if (file) onFile(file); }}
-      className={`block cursor-pointer rounded-xl border-2 border-dashed bg-white px-6 py-10 text-center focus-within:outline focus-within:outline-2 focus-within:outline-blue-600 ${over ? 'border-blue-600 bg-blue-50' : 'border-slate-400 hover:border-blue-600'}`}
+      className={`block cursor-pointer rounded-xl border-2 border-dashed bg-white px-6 py-10 text-center focus-within:outline focus-within:outline-2 focus-within:outline-blue-600 ${over ? 'border-blue-600 bg-blue-50' : 'border-slate-500 hover:border-blue-600'}`}
     >
       <FileUp className="w-9 h-9 mx-auto text-blue-600" aria-hidden="true" />
       <span className="mt-3 block text-lg font-semibold">Choose your file</span>

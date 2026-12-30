@@ -3,9 +3,10 @@ import { Link } from 'react-router-dom';
 import { AlertTriangle, ArrowLeft, Mail, MapPin, Phone } from 'lucide-react';
 import BrandLogo from '@/components/BrandLogo';
 import { COMPANY, LEGAL_LINKS, formattedAddress, hasUnconfirmedDetails } from '@/lib/company';
+import { INVITED_TRIAL_DAYS, TRIAL_DAYS } from '@/lib/trial';
 import { getPlan, PLANS_FOR_SALE } from '@/types';
 
-const LAST_UPDATED = '26 December 2026';
+const LAST_UPDATED = '30 December 2026';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -83,12 +84,13 @@ export function TermsPage() {
 
       <Section title="2. What the service does">
         <p>
-          You upload your own lead or order records as a CSV or Excel file. We score each lead on
-          how likely it is to convert, and return a prioritised list you can call or message.
+          You add the people who enquired with your business, from a file, a Google Sheet, your own
+          enquiry form or your ads. We score how likely each one is to buy, and give you a daily
+          list you can call or message.
         </p>
         <p>
-          <strong>Scores are predictions, not guarantees.</strong> They are produced by a
-          statistical model trained on the historical outcomes in the data you upload. They may be
+          <strong>Scores are predictions, not guarantees.</strong> They come from a
+          statistical model and set rules that use the past results, dates, sources and notes on your list. They may be
           wrong, and they are not advice. You remain responsible for every business decision you
           take after reading them. The quality of the scores depends entirely on the quality and
           quantity of the history you provide.
@@ -105,34 +107,35 @@ export function TermsPage() {
 
       <Section title="4. The data you upload">
         <p>
-          The lead records you upload contain other people's personal information. You confirm that
+          Your list contains other people's personal information. You confirm that
           you collected it lawfully, that you are entitled to process it, and that you may share it
-          with us for the purpose of scoring. You are the data fiduciary for that information and we
+          with us so we can provide the service. You are the data fiduciary for that information and we
           act on your instructions.
         </p>
         <p>
           When you contact those people using the list we produce, you must follow Indian law on
           unsolicited commercial communication, including TRAI regulations and the national Do Not
-          Disturb register. We do not send messages or place calls on your behalf; the app only
-          opens your own phone or WhatsApp.
+          Disturb register, and WhatsApp's own rules. Stop contacting anyone who asks you to. We do not send
+          messages or place calls on your behalf; the app only opens your own phone or WhatsApp.
         </p>
       </Section>
 
       <Section title="5. Plans and limits">
-        <p>Each plan allows a set number of leads per calendar month:</p>
+        <p>Each plan allows a set number of new people per calendar month:</p>
         <ul className="list-disc pl-5 space-y-1">
           {[getPlan('free'), ...PLANS_FOR_SALE].map((plan) => (
             <li key={plan.id}>
-              <strong>{plan.name}</strong> — {plan.lead_limit.toLocaleString('en-IN')} leads per
+              <strong>{plan.name}</strong> — {plan.lead_limit.toLocaleString('en-IN')} new people per
               month
-              {plan.price > 0 ? `, ₹${plan.price.toLocaleString('en-IN')} for 30 days or ₹${plan.yearPrice?.toLocaleString('en-IN')} for 365 days` : ', free'}
+              {plan.price > 0 ? `, ₹${plan.price.toLocaleString('en-IN')} for 30 days or ₹${plan.yearPrice?.toLocaleString('en-IN')} for 365 days` : `, free for ${TRIAL_DAYS} days (${INVITED_TRIAL_DAYS} if another customer invited you)`}
             </li>
           ))}
         </ul>
         <p>If we change a price or stop selling a plan, a plan you have already paid for stays as it was until it ends.</p>
         <p>
-          Uploads that would take you past your monthly limit are refused until the next month or
-          until you move to a larger plan. Limits are counted per calendar month in UTC.
+          Nothing renews by itself. If a list would take you past your monthly limit, we add the newest
+          enquiries that fit and leave out the rest. You can add those next month or on a larger plan.
+          Months follow Indian time.
         </p>
       </Section>
 
@@ -149,15 +152,16 @@ export function TermsPage() {
           We work to keep the service available but do not promise uninterrupted access, and we may
           change features over time. To the extent Indian law allows, our total liability to you for
           any claim is limited to the amount you paid us in the three months before the claim arose.
-          We are not liable for lost profits or lost business opportunity.
+          We are not liable for lost profits or lost business opportunity. Nothing in these terms takes
+          away a right that Indian consumer law gives you.
         </p>
       </Section>
 
       <Section title="8. Ending the agreement">
         <p>
-          You can stop using the service and delete your account at any time. Deleting your account
-          removes your uploaded leads from our database. See the{' '}
-          <Link to="/refunds" className="text-blue-700 hover:underline">
+          You can stop using the service at any time, and delete your account under Your data in Settings. Deleting your account
+          removes everyone on your list from our database. See the{' '}
+          <Link to="/refunds" className="link">
             refunds and cancellation policy
           </Link>{' '}
           for what happens to a plan you have paid for.
@@ -167,7 +171,8 @@ export function TermsPage() {
       <Section title="9. Governing law">
         <p>
           These terms are governed by the laws of India. The courts of {COMPANY.address.city},{' '}
-          {COMPANY.address.state} have exclusive jurisdiction over any dispute.
+          {COMPANY.address.state} have exclusive jurisdiction over any dispute, except where the law lets
+          you complain elsewhere, such as to a consumer commission.
         </p>
       </Section>
 
@@ -176,6 +181,13 @@ export function TermsPage() {
           We may update these terms. If a change materially affects you we will tell you by email
           before it takes effect. Continuing to use the service after that means you accept the
           updated terms.
+        </p>
+      </Section>
+
+      <Section title="11. Other companies' names">
+        <p>
+          WhatsApp, Facebook, Instagram, Google and Excel are trademarks of their owners. {COMPANY.tradeName}{' '}
+          works with them but is not made or endorsed by them.
         </p>
       </Section>
     </LegalPage>
@@ -187,22 +199,27 @@ export function PrivacyPage() {
     <LegalPage title="Privacy Policy">
       <Section title="1. Summary">
         <p>
-          We collect the minimum needed to run the service: your account details, and the lead
-          records you choose to upload. We do not sell your data, we do not share it with other
-          customers, and we never see your card details.
+          {COMPANY.tradeName} is run by {COMPANY.legalName}, {formattedAddress()}. We keep your account details and the list
+          of people you add, so we can tell you who to contact. We do not sell this data, we do not use it for
+          advertising, and we never see your card details.
         </p>
       </Section>
 
       <Section title="2. What we collect">
         <p>
-          <strong>Your account:</strong> your email address and your brand or workspace name. If you sign in with
-          Google, it tells us your email address and an account number, and nothing else.
+          <strong>Your account:</strong> your email address, business name, password (stored hashed), plan, settings, your own
+          message text, and the last day you opened {COMPANY.tradeName}. If you sign in with Google, it tells us your email
+          address and an account number, and nothing else. If you joined through another business's invite, we note which one.
         </p>
         <p>
-          <strong>Leads you upload:</strong> whatever your file contains, which typically includes
-          your customers' names, phone numbers, city, where the lead came from, the dates of the
-          enquiry and last contact, order value, number of orders, and the current status. If you enter what you paid a lead source, we
-          store that too.
+          <strong>People on your list:</strong> name, phone number, city, where the enquiry came from, its date, your notes, and
+          its result. We also keep what you record in the app: when you called or messaged, follow-up days and sale
+          amounts, plus the score we work out. If you enter what you paid a lead source, we store that too.
+        </p>
+        <p>
+          When you add a file, its rows are sent to our server to be read, but only the details above are saved. The same goes
+          for a Google Sheet. If you connect one, we also store its link and read it again when you open the app.
+          From your phone's contacts we get only the people you pick.
         </p>
         <p>
           <strong>Enquiry forms:</strong> when someone fills in a business's form, their name, phone
@@ -210,71 +227,112 @@ export function PrivacyPage() {
           them and is who to ask about them.
         </p>
         <p>
+          <strong>Facebook and Instagram ads:</strong> if you connect a Facebook Page, Meta sends us the leads from your ad forms:
+          the name, phone number and answers each person gave. We do not save the email address. We keep the Page's name, an
+          account number for the person who connected it, and an encrypted access key.
+        </p>
+        <p>
           <strong>Notifications:</strong> if you turn them on, an address for your browser from
           Google, Apple, Mozilla or Microsoft. The signal sent through them carries no names or numbers.
         </p>
         <p>
-          <strong>Payments:</strong> your plan, its status, and the payment reference returned by
+          <strong>Payments:</strong> your plan, the amount, the date and the payment reference from
           Razorpay. Card and UPI details are handled entirely by Razorpay and never reach our
           systems.
+        </p>
+        <p>
+          <strong>Security:</strong> to stop password guessing and form spam, we count tries by email address or IP address.
+          Counts that hold either one are deleted after about an hour. The companies that run our servers keep
+          their own technical logs, which can include IP addresses.
         </p>
       </Section>
 
       <Section title="3. Why we use it">
         <p>
-          Account details identify you and let you sign in. Uploaded lead records are used for one
-          purpose only: producing scores and a prioritised call list for your own account. We do not
-          use one customer's data to build anything for another customer.
+          Account details let you sign in, and let us run your plan, help you and email you. People on your list are used only to
+          give you your own ranked list, reminders and results. We do not use one customer's data to build
+          anything for another customer.
+        </p>
+        <p>
+          We email password links when you ask for one. Morning and new-enquiry emails are sent only after you confirm your address. You can stop them
+          in Settings or from the link in each one.
         </p>
       </Section>
 
       <Section title="4. Who else is involved">
+        <p>These companies handle data so that {COMPANY.tradeName} can work:</p>
+        <ul className="list-disc pl-5 space-y-1">
+          <li>MongoDB Atlas stores the database, and Vercel runs the app.</li>
+          <li>Brevo or Resend sends our emails. They get your email address and business name, never the people on your list.</li>
+          <li>Razorpay takes payments. It gets your email address and business name when you pay.</li>
+          <li>Google handles Google sign-in and Google Sheets, and Meta handles Facebook Pages, if you use them.</li>
+          <li>Google, Apple, Mozilla or Microsoft delivers notifications, if you turn them on.</li>
+        </ul>
         <p>
-          We use MongoDB Atlas to host the database, Vercel to run the app, Razorpay to take payments
-          and Brevo or Resend to send password, morning and new-enquiry emails. They process data on our instructions. We do not share your data with anyone else, and we
-          do not sell it or use it for advertising.
-        </p>
-        <p>
-          If you connect a Facebook Page, Meta sends us the leads from your ad forms: the name, phone number and
-          answers each person gave. We add them to your list and use them for nothing else. We keep the Page's name and an
-          encrypted access key until you press Disconnect in Settings or delete your account. Either one removes them. To
-          remove the leads too, delete those people or your account.
-        </p>
-      </Section>
-
-      <Section title="5. How it is protected">
-        <p>
-          Data is transmitted over encrypted connections and stored in a managed database. Every
-          request is limited to the signed-in account, so a customer can only reach their own
-          records. Passwords are stored hashed and are never visible to us.
+          Some of them are based outside India and may handle data in other countries. When you tap WhatsApp, the person's number and
+          your message open in WhatsApp, under WhatsApp's own terms. We may also have to give data to a court or authority when the law requires it.
         </p>
       </Section>
 
-      <Section title="6. How long we keep it">
+      <Section title="5. Cookies and browser storage">
+        <p>We use only what the app needs to work. There are no advertising or analytics cookies.</p>
+        <ul className="list-disc pl-5 space-y-1">
+          <li><strong>leadscore_session</strong> (cookie) keeps you signed in for 30 days, and renews while you use the app.</li>
+          <li>
+            <strong>leadscore_google_state</strong> and <strong>leadscore_meta_state</strong> (cookies) protect you while you sign in with Google or
+            connect Facebook. They last up to 10 minutes.
+          </li>
+          <li><strong>leadscore.signedIn</strong> (browser storage) remembers that you are signed in, until you sign out.</li>
+          <li>
+            <strong>leadscore.unanswered</strong> (browser storage) holds the person you just called or messaged, so you can say how it went. It
+            is used for up to 3 hours, and cleared once you answer or sign out.
+          </li>
+        </ul>
         <p>
-          We keep your data while your account exists. Deleting your account removes your workspace,
-          uploads, lead records, and subscription record from our database. Payment records may be
-          retained where tax or accounting law requires it.
+          Razorpay's payment window opens only when you choose to pay, and may set its own cookies. You can clear cookies and storage in your browser, which
+          signs you out.
         </p>
       </Section>
 
-      <Section title="7. Your rights">
+      <Section title="6. How it is protected">
         <p>
-          Under India's Digital Personal Data Protection Act you may ask us to show you the personal
-          data we hold about you, correct it, or erase it, and you may withdraw consent. Write to{' '}
+          Data is sent over encrypted connections. Every request is limited to the signed-in account, so a customer can only reach their own
+          records. Passwords are stored hashed, so we cannot read them. No system is perfectly secure, so please use a password you use nowhere else.
+        </p>
+      </Section>
+
+      <Section title="7. How long we keep it">
+        <p>
+          We keep your data while your account exists. You can delete one person at any time, or your whole account under Your data in Settings.
+          Deleting your account removes it and everyone on your list from our database, along with any connected Facebook Page.
+        </p>
+        <p>
+          We keep records of payments, and of changes we made to an account, after it is deleted. If you delete someone while a Google Sheet is connected, we keep their
+          number so that the Sheet does not add them again.
+        </p>
+      </Section>
+
+      <Section title="8. Your rights">
+        <p>
+          You may ask us to show you the personal data we hold about you, correct it, or erase it, and you may withdraw
+          consent. India's Digital Personal Data Protection Act is bringing in these rights in stages, and we follow them now. Write to{' '}
           {COMPANY.supportEmail} and we will respond within {COMPANY.supportResponseDays} working
           days.
         </p>
         <p>
-          If the request concerns someone whose details you uploaded as a lead, please raise it with
-          us and we will help you action it, since that person's relationship is with your business.
+          If a business has your details in {COMPANY.tradeName}, ask that business first, since it decides how they are used. You can also
+          write to us and we will help.
         </p>
       </Section>
 
-      <Section title="8. Contact">
+      <Section title="9. Children">
+        <p>{COMPANY.tradeName} is made for businesses, not children. We do not ask anyone's age.</p>
+      </Section>
+
+      <Section title="10. Contact and changes">
         <p>
-          For any privacy question or complaint, write to {COMPANY.supportEmail} or{' '}
-          {formattedAddress()}.
+          For any privacy question or complaint, write to {COMPANY.supportEmail}, call {COMPANY.supportPhone}, or write to{' '}
+          {formattedAddress()}. If we change this policy, we will change the date at the top.
         </p>
       </Section>
     </LegalPage>
@@ -287,8 +345,8 @@ export function RefundsPage() {
       <Section title="1. Cancelling">
         <p>
           You can stop using {COMPANY.tradeName} at any time. There is no lock-in and no notice
-          period. To close your account entirely, email {COMPANY.supportEmail} from your registered
-          address and we will delete it along with your uploaded leads.
+          period. To close your account entirely, open Settings, then Your data, and choose Delete my account. This also deletes
+          everyone on your list. If you want a refund, ask for it before you delete the account.
         </p>
       </Section>
 
