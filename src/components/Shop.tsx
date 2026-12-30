@@ -140,9 +140,11 @@ export function ShopPage({ name = 'Your shop', top, lang, children, below }: {
 }) {
   return (
     <div className="min-h-dvh pb-8">
+      <header>
       <Morning name={name} className="h-60 sm:h-72" shopClass="left-1/2 w-[145px] -translate-x-1/2 h-[150px] sm:w-[184px] sm:h-[190px]">
         <div className="mx-auto max-w-6xl px-5 pt-4">{top}</div>
       </Morning>
+      </header>
       <main lang={lang} className="relative -mt-5 mx-auto w-[calc(100%-1.5rem)] max-w-[27rem]">
         <div className="card p-5 sm:p-7">{children}</div>
         {below}

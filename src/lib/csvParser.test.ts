@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   countUnreadableDates,
   splitRepeatLeads,
@@ -8,6 +8,7 @@ import {
   generateTemplateCSV,
   guessColumnMapping,
   mapRowsToLeadsWithHeaders,
+  normalizeSource,
   normalizeStatus,
   parseCSV,
   summarizeStatuses,
@@ -15,6 +16,7 @@ import {
   type ColumnMapping,
   type RawLead,
 } from './csvParser';
+import { formatSource } from './display';
 import { engineerFeatures } from './ml';
 import { BASE_TIME, makeLead } from './testFixtures';
 
@@ -512,7 +514,7 @@ describe('parseCSV with awkward cells', () => {
   it('keeps a line break inside a quoted note in one lead', () => {
     const { rows } = parseCSV('name,note,phone\n"Riya","call after 6\nnot Sunday",98\nTony,,99');
     expect(rows).toEqual([
-      ['Riya', 'call after 6 not Sunday', '98'],
+      ['Riya', 'call after 6\nnot Sunday', '98'],
       ['Tony', '', '99'],
     ]);
   });
@@ -588,4 +590,40 @@ describe('headings written by hand', () => {
     expect(guessColumnMapping(['Name', 'Phone', 'Order placed', 'City', 'Place']).city).toBe('City');
     expect(guessColumnMapping(['Name', 'Phone', 'Order placed']).city).toBeUndefined();
   });
+});
+
+describe('dates written without a year', () => {
+  afterEach(() => vi.useRealTimers());
+  const read = (...dates: string[]) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 30, 12) });
+    const { headers, rows } = parseCSV(['name,phone,date', ...dates.map((date) => `A,98,"${date}"`)].join('\n'));
+    return mapRowsToLeadsWithHeaders(headers, rows, guessColumnMapping(headers, rows)).map(({ created_at }) =>
+      created_at && new Date(created_at).toLocaleDateString('en-GB'));
+  };
+  it('mean the latest such day, as Excel and Google Sheets show them', () => {
+    expect(read('5-Aug', '5 Aug', '12 Dec', 'Aug 5', '5th August', 'Wed, 5 Aug 10:30 am', '5/8', '30-Dec')).toEqual([
+      '05/08/2026', '05/08/2026', '12/12/2026', '05/08/2026', '05/08/2026', '05/08/2026', '05/08/2026', '30/12/2026',
+    ]);
+    expect(read('31-Dec', '29 Feb', 'Aug-26')).toEqual(['31/12/2025', '29/02/2024', '01/08/2026']);
+  });
+  it('are not found in other text', () => {
+    expect(read('Shop 12', 'Shop 2012', '31 Feb', 'Mayur 5', '40-Aug', 'call 5')).toEqual(['', '', '', '', '', '']);
+  });
+  it('do not change dates that have one', () => {
+    expect(read('2026-08-05', '2026-08-05T10:00:00+0530', '2026-08-05 10:15:30', '5 Aug 2026', 'Aug 5, 2026', '5-Aug-26', '05/08/26', 'Wed Aug 05 2026 10:00:00 GMT+0530'))
+      .toEqual(Array(8).fill('05/08/2026'));
+  });
+});
+
+describe('words every object has', () => {
+  it('are kept as an ordinary source', () => {
+    for (const word of ['constructor!', 'Constructor.', 'to string']) expect(typeof normalizeSource(word)).toBe('string');
+    expect(typeof formatSource('constructor')).toBe('string');
+  });
+});
+
+it('reads our own export back as it was', () => {
+  const { headers, rows } = parseCSV('name,phone,status,sale amount,note\n\'-Asha,98,bought,499.5,"Blue sofa\nCall after 6"');
+  const [lead] = mapRowsToLeadsWithHeaders(headers, rows, guessColumnMapping(headers, rows));
+  expect(lead).toMatchObject({ name: '-Asha', order_value: 499.5, note: 'Blue sofa\nCall after 6' });
 });

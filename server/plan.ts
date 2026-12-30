@@ -32,6 +32,15 @@ export function planBlock(user: UserDoc): string | null {
     : null;
 }
 
+/** Gives places back, or takes one again after a correction. Only this month's count can change. */
+export async function returnPlaces(userId: UserDoc['_id'], places: number): Promise<void> {
+  if (places === 0) return;
+  await (await users()).updateOne(
+    { _id: userId, 'usage.month': currentMonth(), 'usage.count': { $gte: places } },
+    { $inc: { 'usage.count': -places } }
+  );
+}
+
 /**
  * Takes up to `wanted` places from this month's allowance and returns how many
  * were granted. The count is matched in the update, so two imports running at

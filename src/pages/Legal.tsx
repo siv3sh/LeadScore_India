@@ -5,7 +5,7 @@ import BrandLogo from '@/components/BrandLogo';
 import { COMPANY, LEGAL_LINKS, formattedAddress, hasUnconfirmedDetails } from '@/lib/company';
 import { getPlan, PLANS_FOR_SALE } from '@/types';
 
-const LAST_UPDATED = '26 December 2026';
+const LAST_UPDATED = '30 December 2026';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -131,8 +131,9 @@ export function TermsPage() {
         </ul>
         <p>If we change a price or stop selling a plan, a plan you have already paid for stays as it was until it ends.</p>
         <p>
-          Uploads that would take you past your monthly limit are refused until the next month or
-          until you move to a larger plan. Limits are counted per calendar month in UTC.
+          If an upload would take you past your monthly limit, the newest enquiries that fit are added
+          and the rest are left out. You can add those next month, or at once on a larger plan. Limits
+          are counted per calendar month in Indian time.
         </p>
       </Section>
 
@@ -157,7 +158,7 @@ export function TermsPage() {
         <p>
           You can stop using the service and delete your account at any time. Deleting your account
           removes your uploaded leads from our database. See the{' '}
-          <Link to="/refunds" className="text-blue-700 hover:underline">
+          <Link to="/refunds" className="link">
             refunds and cancellation policy
           </Link>{' '}
           for what happens to a plan you have paid for.
@@ -287,8 +288,9 @@ export function RefundsPage() {
       <Section title="1. Cancelling">
         <p>
           You can stop using {COMPANY.tradeName} at any time. There is no lock-in and no notice
-          period. To close your account entirely, email {COMPANY.supportEmail} from your registered
-          address and we will delete it along with your uploaded leads.
+          period. To close your account entirely, open Settings, then Your data, and choose Delete my
+          account. This deletes your uploaded leads too. If you cannot sign in, email{' '}
+          {COMPANY.supportEmail} from your registered address and we will do it for you.
         </p>
       </Section>
 

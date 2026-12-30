@@ -50,6 +50,8 @@ export interface UserDoc {
 export interface SheetConnection {
   url: string;
   mapping: ColumnMapping;
+  /** Which kinds of column have been seen in the Sheet, to notice when one goes missing. */
+  seen?: string[];
   syncedAt: Date | null;
   error: string | null;
 }
@@ -72,6 +74,13 @@ export interface LeadProgress {
   attempts: number;
   closedAt: Date | null;
   saleAmount: number | null;
+  /** Every sale to this person, oldest first. Missing on older records: read it with salesOf. */
+  sales?: Sale[];
+}
+
+export interface Sale {
+  at: Date;
+  amount: number | null;
 }
 
 export interface LeadDoc extends LeadProgress {
@@ -85,6 +94,8 @@ export interface LeadDoc extends LeadProgress {
   source: string;
   note: string;
   enquiredAt: Date | null;
+  /** First came through the form or an ad, so marking them fake gives the place in the plan back. */
+  cameIn?: boolean;
   /** When they wrote through the form or an ad, rather than being added from a list. */
   arrivedAt?: Date;
   boughtBefore: boolean;
@@ -94,7 +105,7 @@ export interface LeadDoc extends LeadProgress {
   priority: Priority;
   reason: string;
   /** State before the last action, for Undo. */
-  undo: LeadProgress | null;
+  undo: (LeadProgress & { boughtBefore?: boolean }) | null;
   demo: boolean;
   createdAt: Date;
 }
@@ -200,7 +211,7 @@ export const costs = () => collection<{ userId: ObjectId; month: string; source:
 export const adminActions = () => collection<AdminActionDoc>('adminActions');
 export const metaPages = () => collection<MetaPageDoc>('metaPages');
 /** Ad leads already added, since Meta may send one twice. */
-export const metaLeads = () => collection<{ _id: string; expiresAt: Date }>('metaLeads');
+export const metaLeads = () => collection<{ _id: string; expiresAt: Date; saving?: boolean }>('metaLeads');
 export const attempts = () =>
   collection<{ _id: string; count: number; expiresAt: Date }>('attempts');
 

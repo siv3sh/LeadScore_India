@@ -179,9 +179,8 @@ function GoogleSheet({ account }: { account: Account }) {
       <p>
         Connected.{account.sheet.syncedAt && ` Last checked ${relativeDay(account.sheet.syncedAt)}.`} Your people stay here if you disconnect.
       </p>
-      {(state || account.sheet.error) && (
-        <div className="mt-3"><Notice tone={state?.tone ?? 'error'}>{state?.text ?? account.sheet.error}</Notice></div>
-      )}
+      {state && <div className="mt-3"><Notice tone={state.tone}>{state.text}</Notice></div>}
+      {account.sheet.error && account.sheet.error !== state?.text && <div className="mt-3"><Notice tone="error">{account.sheet.error}</Notice></div>}
       <div className="mt-3 flex flex-wrap gap-3">
         <button onClick={() => void sync()} disabled={busy} className="btn-primary">{busy ? 'Checking…' : 'Check for new people'}</button>
         <button onClick={() => void disconnect()} disabled={busy} className="btn-secondary">Disconnect</button>

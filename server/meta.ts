@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes, timingSafeEqual } from 'node:crypto';
-import type { ObjectId } from 'mongodb';
+import { MongoServerError, type ObjectId } from 'mongodb';
 import type { MetaView } from '../src/types/index.js';
 import { ensureIndexes, metaLeads, metaPages, users, type MetaPageDoc, type UserDoc } from './db.js';
 import { UserError } from './input.js';
@@ -11,6 +11,8 @@ const GRAPH = `https://graph.facebook.com/${VERSION}`;
 /** What Meta's lead webhook guide asks for. */
 const SCOPES = 'leads_retrieval,pages_manage_metadata,pages_show_list,pages_read_engagement';
 const DAY_MS = 86400000;
+/** Longer than a request may run. */
+const CLAIM_MS = 2 * 60_000;
 
 function keys(): { id: string; secret: string } | null {
   const id = process.env.META_APP_ID;
@@ -271,9 +273,40 @@ export function readLead(lead: MetaLead) {
 async function receiveLead(pageId: string, leadId: string, secret: string): Promise<void> {
   const pages = await metaPages();
   const page = await pages.findOne({ _id: pageId });
-  if (!page || (await (await metaLeads()).findOne({ _id: leadId }))) return;
+  if (!page) return;
   const user = await (await users()).findOne({ _id: page.userId });
-  if (!user) return;
+  if (!user || !(await claimLead(leadId))) return;
+  let saved = false;
+  try {
+    saved = await saveLead(page, user, leadId, secret);
+  } finally {
+    // Otherwise Meta's next try, or a later one after connecting again, would be taken for a repeat.
+    if (!saved) await (await metaLeads()).deleteOne({ _id: leadId, saving: true });
+  }
+}
+
+/** Meta can send one lead twice at the same moment. False when it is already on the list. */
+async function claimLead(leadId: string): Promise<boolean> {
+  const collection = await metaLeads();
+  const claim = { saving: true, expiresAt: new Date(Date.now() + CLAIM_MS) };
+  // Left over from a try that stopped halfway.
+  const { modifiedCount } = await collection.updateOne({ _id: leadId, saving: true, expiresAt: { $lte: new Date() } }, { $set: claim });
+  if (modifiedCount === 1) return true;
+  try {
+    await collection.insertOne({ _id: leadId, ...claim });
+    return true;
+  } catch (err) {
+    if (!(err instanceof MongoServerError) || err.code !== 11000) throw err;
+  }
+  // The other try may still fail, so Meta is asked to send this again.
+  if ((await collection.findOne({ _id: leadId }))?.saving) throw new Error('This lead is being saved by another request');
+  return false;
+}
+
+/** True once they are on the list. */
+async function saveLead(page: MetaPageDoc, user: UserDoc, leadId: string, secret: string): Promise<boolean> {
+  const pages = await metaPages();
+  const pageId = page._id;
 
   const update = (changes: Partial<MetaPageDoc>) => pages.updateOne({ _id: pageId, userId: user._id }, { $set: changes });
   let lead: MetaLead;
@@ -283,7 +316,7 @@ async function receiveLead(pageId: string, leadId: string, secret: string): Prom
     if (err instanceof MetaError && err.temporary) throw err;
     console.error('Lead not read:', String(err));
     await update({ error: 'Facebook stopped sharing leads from this Page. Connect again, then download any missed leads from Meta and add the file.' });
-    return;
+    return false;
   }
   let worthTelling: boolean;
   try {
@@ -295,14 +328,15 @@ async function receiveLead(pageId: string, leadId: string, secret: string): Prom
         ? `A lead is waiting in Meta. ${err.message} Then download it from Meta and add the file.`
         : 'A lead came without a usable phone number. Make sure your ad’s form asks for the phone number.',
     });
-    return;
+    return false;
   }
   // Remembered only once saved: Meta sends a lead again if this stops halfway.
   await (await metaLeads()).updateOne(
-    { _id: leadId }, { $set: { expiresAt: new Date(Date.now() + 30 * DAY_MS) } }, { upsert: true }
+    { _id: leadId }, { $set: { expiresAt: new Date(Date.now() + 30 * DAY_MS) }, $unset: { saving: '' } }, { upsert: true }
   );
   await update({ error: null, lastLeadAt: new Date() });
   if (worthTelling) await announceEnquiry(user).catch((err) => console.error('Enquiry not announced', err));
+  return true;
 }
 
 export async function handleMetaWebhook(rawBody: string, signature: string): Promise<200 | 401 | 500> {

@@ -24,19 +24,20 @@ export default function ResultsPage() {
   const sources = results.sources.map((s) => ({ ...s, rate: s.bought / s.total })).sort((a, b) => b.rate - a.rate);
   const nothingYet = contacted === 0 && sources.length === 0;
   const bestRate = Math.max(...sources.map((s) => s.rate), 0.01);
+  const sold = `${sales.toLocaleString('en-IN')} ${sales === 1 ? 'sale' : 'sales'}${saleValue > 0 ? `, worth ${formatINR(saleValue)}` : ''}`;
   const report =
     `Our month so far: ${contacted.toLocaleString('en-IN')} ${contacted === 1 ? 'person' : 'people'} contacted, ` +
-    `${sales.toLocaleString('en-IN')} bought${saleValue > 0 ? `, worth ${formatINR(saleValue)}` : ''}.\n\nTracked with LeadScore: ${window.location.origin}`;
+    `${sold}.\n\nTracked with LeadScore: ${window.location.origin}`;
   return (
     <>
       <h1 className="page-title max-w-[24ch]">
-        {contacted === 0
-          ? 'You have not contacted anyone this month yet.'
-          : `You contacted ${contacted.toLocaleString('en-IN')} ${contacted === 1 ? 'person' : 'people'} this month. ` +
-            (sales === 0 ? 'No sales marked so far.' : `${sales.toLocaleString('en-IN')} bought${saleValue > 0 ? `, worth ${formatINR(saleValue)}` : ''}.`)}
+        {contacted > 0
+          ? `You contacted ${contacted.toLocaleString('en-IN')} ${contacted === 1 ? 'person' : 'people'} this month. ` +
+            (sales === 0 ? 'No sales marked so far.' : `${sold}.`)
+          : sales > 0 ? `${sold} this month.` : 'You have not contacted anyone this month yet.'}
       </h1>
       {contacted === 0 && <Link to="/" className="btn-primary mt-5">Open today’s list</Link>}
-      {contacted > 0 && (
+      {(contacted > 0 || sales > 0) && (
         <a href={whatsappShareHref(report)} target="_blank" rel="noopener noreferrer" className="btn-secondary mt-5">
           Share on WhatsApp
         </a>

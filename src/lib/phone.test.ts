@@ -78,3 +78,8 @@ describe('untidy files', () => {
     expect([chosen.name, skipped]).toEqual(['Leads', ['Summary']]);
   });
 });
+
+it('does not take a quantity beside the number as part of it', () => {
+  expect(cleanPhone('9847000000 5pm')).toBe('9847000000');
+  expect(phoneKey('98470 00000 2 sofas')).toBe('9847000000');
+});

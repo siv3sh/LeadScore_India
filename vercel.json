@@ -1,5 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "trailingSlash": false,
   "redirects": [
     {
       "source": "/",
@@ -123,7 +124,23 @@
       "destination": "/api"
     },
     {
-      "source": "/((?!api/|assets/|robots\\.txt|sitemap\\.xml|manifest\\.webmanifest|sw\\.js|icon-\\d+\\.png|og\\.jpg|og\\.svg|share-card\\.jpg|favicon\\.svg|googleae5485722e48063f\\.html).*)",
+      "source": "/(people|add|results|settings|payments|history)",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/(login|signup|reset|confirm-email|stop-emails)",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/(terms|privacy|refunds|contact)",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/guides/(whatsapp-lead-list-india|rank-leads-google-sheet|call-list-from-excel-india)",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/e/:code",
       "destination": "/index.html"
     }
   ],

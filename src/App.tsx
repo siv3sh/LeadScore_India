@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider } from '@/contexts/AuthContext';
 import AppLayout from '@/components/AppLayout';
 import DocumentSeo from '@/components/DocumentSeo';
@@ -39,8 +39,25 @@ const AdminPayments = admin('AdminPaymentsPage');
 const AdminHistory = admin('AdminHistoryPage');
 const AdminAccount = admin('AdminAccountPage');
 
+/** Pages that need an account. Vercel's list of addresses in vercel.json has them too. */
+const PRIVATE = ['/people', '/add', '/results', '/settings', '/payments', '/history'];
+
+/** Signing in brings them back to the page they wanted. */
+function SignInFirst() {
+  const { left } = useAuth();
+  const { pathname, search, hash } = useLocation();
+  return left ? <Navigate to="/" replace /> : <Navigate to="/login" replace state={{ from: pathname + search + hash }} />;
+}
+
+/** An address with nothing at it, which sign-in is once someone is signed in. */
+function Elsewhere() {
+  const { pathname, state } = useLocation();
+  const from = pathname === '/login' && typeof state?.from === 'string' ? state.from : '/';
+  return <Navigate to={from} replace />;
+}
+
 function Screens() {
-  const { account, loading, failed, refresh } = useAuth();
+  const { account, loading, failed, expired, refresh } = useAuth();
 
   if (loading) return <Spinner full />;
   if (failed && !account) {
@@ -88,12 +105,13 @@ function Screens() {
           </Route>
         ) : !account && (
           <>
-            <Route path="/" element={<LandingPage />} />
+            <Route path="/" element={expired ? <SignInFirst /> : <LandingPage />} />
+            {PRIVATE.map((path) => <Route key={path} path={path} element={<SignInFirst />} />)}
             <Route path="/login" element={<AuthPage key="login" mode="login" />} />
             <Route path="/signup" element={<AuthPage key="signup" mode="signup" />} />
           </>
         )}
-        {!(account && !account.businessName) && <Route path="*" element={<Navigate to="/" replace />} />}
+        {!(account && !account.businessName) && <Route path="*" element={<Elsewhere />} />}
       </Routes>
     </Suspense>
   );

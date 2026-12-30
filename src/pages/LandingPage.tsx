@@ -172,16 +172,17 @@ export default function LandingPage() {
 
   return (
     <div className="bg-white">
+      <main>
       <Morning
         name="Lotus Interiors" done={done} goal={DEMO.length}
         className="h-[22rem] sm:h-[30rem] lg:h-[42rem]"
         shopClass="inset-x-3 h-[122px] sm:h-[200px] lg:left-0 lg:right-auto lg:w-[max(34rem,50vw)] lg:h-[250px]"
       >
-        <header className="max-w-6xl mx-auto px-5 h-16 flex items-center justify-between gap-4 [&_:focus-visible]:outline-white">
+        <header className="max-w-6xl mx-auto px-4 sm:px-5 h-16 flex items-center justify-between gap-2 sm:gap-4 [&_:focus-visible]:outline-white">
           <BrandLogo size={32} variant="onDark" />
-          <nav aria-label="Main" className="flex items-center gap-1 font-semibold">
-            <a href="#pricing" className="inline-flex min-h-11 items-center rounded-full px-3 hover:bg-white/15">Pricing</a>
-            <Link to="/login" className="inline-flex min-h-11 items-center rounded-full bg-white/15 px-4 hover:bg-white/25">Sign in</Link>
+          <nav aria-label="Main" className="flex shrink-0 items-center gap-1 whitespace-nowrap font-semibold">
+            <a href="#pricing" className="inline-flex min-h-11 items-center rounded-full px-2 hover:bg-white/15 sm:px-3">Pricing</a>
+            <Link to="/login" className="inline-flex min-h-11 items-center rounded-full bg-white/15 px-3 hover:bg-white/25 sm:px-4">Sign in</Link>
           </nav>
         </header>
         <div className="max-w-6xl mx-auto px-5 pt-2 lg:pt-10">
@@ -194,7 +195,6 @@ export default function LandingPage() {
         </div>
       </Morning>
 
-      <main>
         <section className="bg-page">
           <div className="relative max-w-6xl mx-auto px-3 sm:px-5 pb-12 lg:pb-0 grid gap-6 lg:grid-cols-[1fr_27rem] lg:gap-x-16">
             <div className="relative -mt-5 mx-auto w-full max-w-[30rem] lg:col-start-2 lg:-mt-[34rem]">

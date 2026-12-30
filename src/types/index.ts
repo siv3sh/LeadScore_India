@@ -89,6 +89,8 @@ export interface ImportSummary {
   noPhone: number;
   repeats: number;
   overLimit: number;
+  /** Why nobody new could be added, when the rest of the list was still saved. */
+  blocked?: string;
 }
 
 export interface ResultsView {

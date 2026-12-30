@@ -19,7 +19,9 @@ export function historyText(lead: LeadView): string {
   }
   if (lead.status === 'lost') return 'Not interested';
   if (lead.status === 'junk') return 'Fake or wrong number';
-  if (lead.lastContactedAt) {
+  // Back on the list since then: what matters is that they asked again.
+  const askedAgain = lead.state === 'ready' && lead.enquiredAt && lead.lastContactedAt && lead.enquiredAt > lead.lastContactedAt;
+  if (lead.lastContactedAt && !askedAgain) {
     const how = lead.lastVia === 'call' ? 'You called' : 'You messaged';
     const result = lead.status === 'no_response' ? ', no answer' : '';
     return `${how} ${relativeDay(lead.lastContactedAt)}${result}`;
@@ -155,7 +157,7 @@ export function OutcomeCard({ lead, via, onOutcome, onWaiting, onCancel }: Outco
         <div className="flex items-center gap-2">
           <span className="text-xl">₹</span>
           <input
-            id="amount" type="number" inputMode="numeric" min={0} max={1000000000} autoFocus
+            id="amount" type="number" inputMode="decimal" step="0.01" min={0} max={1000000000} autoFocus
             value={amount} onChange={(e) => setAmount(e.target.value)} className="input-field text-xl"
           />
         </div>
