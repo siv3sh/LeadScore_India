@@ -57,7 +57,7 @@ function GuideLayout({
         </div>
 
         <nav className="mt-10 pt-5 border-t border-line" aria-label="More guides">
-          <p className="text-xs font-medium text-slate-600 mb-3">More guides</p>
+          <p className="text-xs font-medium text-slate-700 mb-3">More guides</p>
           <ul className="space-y-2">
             {GUIDE_LINKS.map((g) => (
               <li key={g.to}>

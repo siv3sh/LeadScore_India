@@ -10,6 +10,10 @@ interface AuthContextValue {
   loading: boolean;
   /** The account could not be loaded, usually because the phone is offline. */
   failed: boolean;
+  /** The session ran out by itself, rather than by signing out. */
+  expired: boolean;
+  /** They signed out or deleted the account just now. */
+  left: boolean;
   setAccount: (account: Account | null) => void;
   refresh: () => Promise<void>;
   signOut: () => Promise<void>;
@@ -28,6 +32,15 @@ function wasSignedIn(): boolean {
   }
 }
 
+/** Unlike wasSignedIn, false when storage is blocked: a visitor must not be told they were signed out. */
+function surelySignedIn(): boolean {
+  try {
+    return localStorage.getItem(SIGNED_IN_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 function rememberSignedIn(signedIn: boolean) {
   try {
     if (signedIn) localStorage.setItem(SIGNED_IN_KEY, '1');
@@ -42,26 +55,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(wasSignedIn);
   const [failed, setFailed] = useState(false);
 
-  const setAccount = useCallback((next: Account | null) => {
+  const [ended, setEnded] = useState<'expired' | 'left' | null>(null);
+
+  const change = useCallback((next: Account | null, how: 'expired' | 'left' | null) => {
     rememberSignedIn(next !== null);
+    setEnded(next ? null : how);
     setAccountState(next);
   }, []);
+  const setAccount = useCallback((next: Account | null) => change(next, 'left'), [change]);
 
   const refresh = useCallback(async () => {
     setFailed(false);
     try {
-      setAccount(await api<Account | null>('/me'));
+      const before = surelySignedIn();
+      const found = await api<Account | null>('/me');
+      change(found, before ? 'expired' : null);
     } catch {
       setFailed(true);
     } finally {
       setLoading(false);
     }
-  }, [setAccount]);
+  }, [change]);
 
   useEffect(() => {
     void refresh();
-    return onSignedOut(() => setAccount(null));
-  }, [refresh, setAccount]);
+    return onSignedOut(() => change(null, 'expired'));
+  }, [refresh, change]);
 
   async function signOut() {
     // Someone else may use this phone next.
@@ -72,7 +91,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ account, loading, failed, setAccount, refresh, signOut }}>
+    <AuthContext.Provider value={{ account, loading, failed, expired: ended === 'expired', left: ended === 'left', setAccount, refresh, signOut }}>
       {children}
     </AuthContext.Provider>
   );

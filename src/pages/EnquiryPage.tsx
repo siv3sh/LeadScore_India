@@ -61,7 +61,7 @@ export default function EnquiryPage() {
         </p>
       }
     >
-        {form && <h1 className="page-title break-words">{form.businessName}</h1>}
+        <h1 className="page-title break-words">{form ? form.businessName : 'Enquiry form'}</h1>
         {state === 'sent' ? (
           <div role="status" className="mt-4">
             <p className="text-xl font-semibold text-green-800">{words.thanks}</p>

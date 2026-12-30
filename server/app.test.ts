@@ -841,6 +841,196 @@ describe.skipIf(!uri)('API', () => {
     expect(await left()).toBeLessThan(0);
   });
 
+  describe('sales', () => {
+    const setUp = async () => {
+      const call = await signedUp();
+      await importCsv(call, [`Asha,${phone(1)},fb,${day(1)},new`]);
+      const { id } = (await today(call)).people[0];
+      const { formCode } = (await call<{ formCode: string }>('PUT', '/form', { on: true })).data;
+      return {
+        call, id,
+        mark: async (body: object) => (await call<LeadView>('POST', `/people/${id}/outcome`, body)).data,
+        undo: () => call('POST', `/people/${id}/undo`, {}),
+        enquireAgain: () => browser()('POST', `/form/${formCode}`, { name: 'Asha', phone: phone(1) }),
+        results: async () => { const { contacted, sales, saleValue } = (await call<ResultsView>('GET', '/results')).data; return [contacted, sales, saleValue]; },
+      };
+    };
+    it('all count when someone buys again, whatever happens after', async () => {
+      const { call, id, mark, undo, enquireAgain, results } = await setUp();
+      await call('POST', `/people/${id}/contact`, { via: 'call' });
+      await mark({ type: 'bought', amount: 50000 });
+      await enquireAgain();
+      expect(await results()).toEqual([1, 1, 50000]);
+      await mark({ type: 'bought', amount: 2000 });
+      expect(await results()).toEqual([1, 2, 52000]);
+      await undo();
+      expect(await results()).toEqual([1, 1, 50000]);
+      await mark({ type: 'not_interested' });
+      expect(await results()).toEqual([1, 1, 50000]);
+      await enquireAgain();
+      await mark({ type: 'bought', amount: 499.5 });
+      await mark({ type: 'later', days: 5 });
+      expect(await results()).toEqual([1, 2, 50499.5]);
+    });
+    it('can be corrected', async () => {
+      const { mark, undo, results } = await setUp();
+      await mark({ type: 'bought', amount: 500 });
+      await mark({ type: 'bought', amount: 5000 });
+      expect(await results()).toEqual([0, 1, 5000]);
+      await mark({ type: 'not_interested' });
+      expect(await results()).toEqual([0, 0, 0]);
+      await undo();
+      expect(await results()).toEqual([0, 1, 5000]);
+      await mark({ type: 'reopen' });
+      expect(await results()).toEqual([0, 0, 0]);
+    });
+    it('from before every sale was kept still count, and are added to', async () => {
+      const { call, mark, enquireAgain, results } = await setUp();
+      const old = { status: 'won', state: 'done', closedAt: new Date(), saleAmount: 700 };
+      await db().collection('leads').updateOne({}, { $set: old, $unset: { sales: 1 } });
+      expect(await results()).toEqual([0, 1, 700]);
+      await enquireAgain();
+      await mark({ type: 'bought', amount: 300 });
+      expect(await results()).toEqual([0, 2, 1000]);
+      expect((await call<string>('GET', '/people/export')).data).toContain(',bought,,1000,');
+      const lastMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 0);
+      await db().collection('leads').updateOne({}, { $set: { 'sales.0.at': lastMonth } });
+      expect(await results()).toEqual([0, 1, 300]);
+    });
+  });
+
+  it('counts opening the chat again on one day as one try', async () => {
+    const call = await signedUp();
+    await call('POST', '/people', { name: 'Asha', phone: phone(1) });
+    const { id } = (await today(call)).people[0];
+    let last: LeadView | undefined;
+    for (let i = 0; i < 4; i++) last = (await call<LeadView>('POST', `/people/${id}/contact`, { via: 'whatsapp' })).data;
+    expect(last).toMatchObject({ state: 'waiting', attempts: 1 });
+    await call('POST', `/people/${id}/outcome`, { type: 'later', days: 30 });
+    expect((await call<LeadView>('POST', `/people/${id}/contact`, { via: 'call' })).data).toMatchObject({ planned: true, attempts: 0 });
+    await db().collection('leads').updateOne({}, { $set: { lastContactedAt: new Date(Date.now() - 864e5) } });
+    expect((await call<LeadView>('POST', `/people/${id}/contact`, { via: 'call' })).data.attempts).toBe(1);
+  });
+
+  it('saves sales in a list even after the plan has ended', async () => {
+    const call = await signedUp();
+    await importCsv(call, [`Asha,${phone(1)},fb,${day(1)},new`]);
+    await db().collection('users').updateMany({}, { $set: { trialEndsAt: new Date(Date.now() - 1000) } });
+    const { status, data } = await importCsv(call, [`Asha,${phone(1)},fb,${day(1)},won`, `Biju,${phone(2)},fb,${day(1)},new`]);
+    expect([status, data]).toEqual([200, expect.objectContaining({ added: 0, updated: 1, overLimit: 1, blocked: expect.stringContaining('trial ended') })]);
+    expect((await call<ResultsView>('GET', '/results')).data.sales).toBe(1);
+  });
+  it('keeps sample people when a list is refused', async () => {
+    const call = await signedUp();
+    await call('POST', '/people/sample', {});
+    await db().collection('users').updateMany({}, { $set: { trialEndsAt: new Date(Date.now() - 1000) } });
+    expect((await importCsv(call, [`Biju,${phone(2)},fb,${day(1)},new`])).status).toBe(402);
+    expect((await today(call)).people.length).toBeGreaterThan(0);
+  });
+  it('counts people once when the same list is sent twice at once', async () => {
+    const call = await signedUp();
+    const rows = Array.from({ length: 30 }, (_, i) => `P${i},${phone(i)},fb,${day(1)},new`);
+    const results = await Promise.all([importCsv(call, rows), importCsv(call, rows), importCsv(call, rows)]);
+    expect(results.reduce((sum, r) => sum + r.data.added, 0)).toBe(30);
+    expect((await call<Account>('GET', '/me')).data.usedThisMonth).toBe(30);
+  });
+  it('imports a list whatever its sources are called', async () => {
+    const call = await signedUp();
+    expect((await importCsv(call, [`Asha,${phone(1)},constructor!,${day(1)},new`])).data).toMatchObject({ added: 1 });
+  });
+
+  it('shows more people however far past the goal the day is', async () => {
+    const call = await signedUp();
+    await call('PATCH', '/me', { dailyGoal: 5 });
+    await importCsv(call, Array.from({ length: 40 }, (_, i) => `P${i},${phone(i)},fb,${day(3)},new`));
+    await db().collection('leads').updateMany({ name: { $regex: /^P1?\d$/ } }, { $set: { state: 'done', status: 'lost', lastContactedAt: new Date() } });
+    const { done, goal, people } = await today(call);
+    expect([done, goal, people.length]).toEqual([20, 5, 0]);
+    // What the page asks for.
+    expect((await call<TodayView>('GET', `/today?extra=${done - goal + 10}`)).data.people).toHaveLength(10);
+  });
+
+  it('gives a place back when someone from the form is fake, once', async () => {
+    const call = await signedUp();
+    const { formCode } = (await call<{ formCode: string }>('PUT', '/form', { on: true })).data;
+    await browser()('POST', `/form/${formCode}`, { name: 'Spam', phone: phone(1) });
+    await call('POST', '/people', { name: 'Real', phone: phone(2) });
+    const used = async () => (await call<Account>('GET', '/me')).data.usedThisMonth;
+    const ids = Object.fromEntries((await today(call)).people.map((p) => [p.name, p.id]));
+    const mark = (name: string, type: string) => call('POST', `/people/${ids[name]}/outcome`, { type });
+    expect(await used()).toBe(2);
+    await Promise.all([mark('Spam', 'junk'), mark('Spam', 'junk'), mark('Spam', 'junk')]);
+    expect(await used()).toBe(1);
+    await call('POST', `/people/${ids.Spam}/undo`, {});
+    expect(await used()).toBe(2);
+    await mark('Spam', 'junk');
+    await mark('Spam', 'reopen');
+    expect(await used()).toBe(2);
+    // Someone the owner added stays counted, or marking people fake would make the plan endless.
+    await mark('Real', 'junk');
+    expect(await used()).toBe(2);
+  });
+  it('closes the form of a paused account', async () => {
+    const call = await signedUp();
+    const { formCode } = (await call<{ formCode: string }>('PUT', '/form', { on: true })).data;
+    await db().collection('users').updateOne({}, { $set: { pausedAt: new Date() } });
+    expect((await browser()('GET', `/form/${formCode}`)).status).toBe(404);
+    expect((await browser()('POST', `/form/${formCode}`, { name: 'Anu', phone: phone(1) })).status).toBe(404);
+  });
+  it('finds a number typed with +91 or 0 in front, even half of it', async () => {
+    const call = await signedUp();
+    await call('POST', '/people', { name: 'Asha', phone: '98470 12345' });
+    for (const q of ['+91 98470', '098470', '91 98470 1', '919847012345', '0091 98470', '98470', '12345']) {
+      expect([q, (await call<{ total: number }>('GET', `/people?q=${encodeURIComponent(q)}`)).data.total]).toEqual([q, 1]);
+    }
+  });
+  it('refuses the email name in a reset password, and lets them choose again', async () => {
+    await signedUp('ravikumar@shop.in');
+    Object.assign(process.env, { RESEND_API_KEY: 'k', EMAIL_FROM: 'a@b.c', APP_URL: 'https://x.in' });
+    const mail = vi.fn<typeof fetch>(async () => new Response('{}'));
+    vi.stubGlobal('fetch', mail);
+    await browser()('POST', '/auth/forgot', { email: 'ravikumar@shop.in' });
+    const token = /token=([\w-]+)/.exec(JSON.parse(mail.mock.calls[0][1]!.body as string).text)![1];
+    expect((await browser()('POST', '/auth/reset', { token, password: 'ravikumar1' })).status).toBe(400);
+    expect((await browser()('POST', '/auth/reset', { token, password: 'blue sofa 42' })).status).toBe(200);
+  });
+  it('brings an export back with its amounts, names and notes', async () => {
+    const call = await signedUp();
+    await call('POST', '/people', { name: '-Asha', phone: phone(1), note: 'Blue sofa\nCall after 6' });
+    const { id } = (await today(call)).people[0];
+    await call('POST', `/people/${id}/outcome`, { type: 'bought', amount: 499.5 });
+    const file = (await call<string>('GET', '/people/export')).data.replace('\uFEFF', '');
+    const other = await signedUp('b@shop.in');
+    await other('POST', '/import', { csv: file, mapping: { ...MAPPING, created_at: 'enquiry date', note: 'note', order_value: 'sale amount' } });
+    expect((await other<{ people: LeadView[] }>('GET', '/people')).data.people[0])
+      .toMatchObject({ name: '-Asha', note: 'Blue sofa\nCall after 6', status: 'won', saleAmount: 499.5 });
+  });
+  it('says so in Settings when a Sheet column goes missing', async () => {
+    const call = await signedUp();
+    let sheet = csv([`Asha,${phone(1)},fb,${day(1)},new`]);
+    vi.stubGlobal('fetch', async () => new Response(sheet));
+    await call('PUT', '/sheet', { url: 'https://docs.google.com/spreadsheets/d/ABC/edit', mapping: MAPPING });
+    sheet = sheet.replace(',status', ',outcome').replace(',new', ',converted');
+    await call('POST', '/sheet/sync');
+    expect((await call<ResultsView>('GET', '/results')).data.sales).toBe(1);
+    sheet = sheet.replace(',outcome', ',kya hua');
+    expect((await call('POST', '/sheet/sync')).status).toBe(200);
+    expect((await call<Account>('GET', '/me')).data.sheet!.error).toContain('Result');
+  });
+  it('does not wait for ever for Razorpay', async () => {
+    const call = await signedUp();
+    Object.assign(process.env, { RAZORPAY_KEY_ID: 'k', RAZORPAY_KEY_SECRET: 's' });
+    try {
+      const ask = vi.fn<typeof fetch>(async () => { throw new DOMException('Timed out', 'TimeoutError'); });
+      vi.stubGlobal('fetch', ask);
+      expect((await call('POST', '/billing/order', { plan: 'starter' })).status).toBe(502);
+      expect(ask.mock.calls[0][1]!.signal).toBeInstanceOf(AbortSignal);
+    } finally {
+      delete process.env.RAZORPAY_KEY_ID;
+      delete process.env.RAZORPAY_KEY_SECRET;
+    }
+  });
+
   describe('Meta ads', () => {
     const secret = 'meta-secret';
     const asha = { id: '55', name: 'Asha Sofas', access_token: 'page-token' };
@@ -920,6 +1110,19 @@ describe.skipIf(!uri)('API', () => {
       expect((await today(call)).people).toEqual([]);
       expect((await today(other)).empty).toBe(true);
       expect((await deliver('902', secret, '77')).status).toBe(200);
+    });
+    it('adds a lead once when Meta sends it several times at the same moment', async () => {
+      const call = await signedUp();
+      await connected(call);
+      await call('POST', '/people', { name: 'Asha', phone: '9847000001' });
+      const answers = (await Promise.all(Array.from({ length: 5 }, () => deliver('901')))).map(({ status }) => status);
+      expect(answers).toContain(200);
+      // A copy that came too early is asked for again, in case the first one fails.
+      expect(answers.every((status) => status === 200 || status === 500)).toBe(true);
+      expect((await deliver('901')).status).toBe(200);
+      const { people } = await today(call);
+      expect(people).toHaveLength(1);
+      expect(people[0].note.match(/Which sofa/g)).toHaveLength(1);
     });
     it('finds a ticked Page that Facebook leaves out of its list', async () => {
       const call = await signedUp();

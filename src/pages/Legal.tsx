@@ -228,8 +228,9 @@ export function PrivacyPage() {
         </p>
         <p>
           <strong>Facebook and Instagram ads:</strong> if you connect a Facebook Page, Meta sends us the leads from your ad forms:
-          the name, phone number and answers each person gave. We do not save the email address. We keep the Page's name, an
-          account number for the person who connected it, and an encrypted access key.
+          the name, phone number and answers each person gave. We do not save the email address. We keep the Page's name, how many lead
+          forms it has, an account number for the person who connected it, and an encrypted access key, until you press Disconnect in
+          Settings or delete your account.
         </p>
         <p>
           <strong>Notifications:</strong> if you turn them on, an address for your browser from
@@ -242,7 +243,7 @@ export function PrivacyPage() {
         </p>
         <p>
           <strong>Security:</strong> to stop password guessing and form spam, we count tries by email address or IP address.
-          Counts that hold either one are deleted after about an hour. The companies that run our servers keep
+          Counts that hold either one are deleted within about a day. The companies that run our servers keep
           their own technical logs, which can include IP addresses.
         </p>
       </Section>
@@ -346,7 +347,8 @@ export function RefundsPage() {
         <p>
           You can stop using {COMPANY.tradeName} at any time. There is no lock-in and no notice
           period. To close your account entirely, open Settings, then Your data, and choose Delete my account. This also deletes
-          everyone on your list. If you want a refund, ask for it before you delete the account.
+          everyone on your list. If you cannot sign in, email {COMPANY.supportEmail} from your registered address and we will do it
+          for you. If you want a refund, ask for it before you delete the account.
         </p>
       </Section>
 

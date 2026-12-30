@@ -13,12 +13,16 @@ function razorpayKeys() {
 async function razorpay(path: string, body?: unknown): Promise<Record<string, unknown>> {
   const { id, secret } = razorpayKeys();
   const response = await fetch(`https://api.razorpay.com/v1/${path}`, {
+    signal: AbortSignal.timeout(15_000),
     method: body === undefined ? 'GET' : 'POST',
     headers: {
       Authorization: `Basic ${Buffer.from(`${id}:${secret}`).toString('base64')}`,
       'Content-Type': 'application/json',
     },
     body: body === undefined ? undefined : JSON.stringify(body),
+  }).catch((err) => {
+    console.error('Razorpay not reached', path.split('/')[0], String(err));
+    throw new UserError('Razorpay did not answer. Please try again. If you have already paid, your plan starts by itself.', 502);
   });
   if (!response.ok) {
     console.error('Razorpay request failed', path.split('/')[0], response.status, await response.text());

@@ -82,7 +82,7 @@ export default function TodayPage() {
     sheetChecked.current = true;
     if (sheet.syncedAt && Date.now() - Date.parse(sheet.syncedAt) < SHEET_STALE_MS) return;
     void api<ImportSummary>('/sheet/sync', { method: 'POST' })
-      .then((summary) => (summary.added > 0 ? load(extra) : undefined))
+      .then((summary) => (summary.added > 0 || summary.updated > 0 ? load(extra) : undefined))
       .catch((err) => setError(`Your Google Sheet did not sync. ${errorText(err)}`))
       .finally(() => void refresh());
   }, [account?.sheet, extra, load, refresh]);
@@ -110,6 +110,8 @@ export default function TodayPage() {
       setContacted((current) => (current?.lead.id === lead.id ? { ...current, lead: updated } : current));
       setView((v) => v && { ...v, done: v.done + (isToday(lead.lastContactedAt) ? 0 : 1) });
     } catch (err) {
+      // Nothing is on its way any more. Left here, every later answer would fail with this old error.
+      if (savingContact.current === saving) savingContact.current = Promise.resolve();
       setContacted(null);
       setError(errorText(err));
     }
@@ -126,6 +128,7 @@ export default function TodayPage() {
     try {
       await savingContact.current;
       const updated = await api<LeadView>(`/people/${lead.id}/outcome`, { method: 'POST', body: outcome });
+      setError(null);
       advance(lead);
       setUndo({ lead: updated, text: outcomeText(updated, outcome), wasContacted: contacted !== null });
     } catch (err) {
@@ -229,7 +232,7 @@ export default function TodayPage() {
           />
         ) : (
           <>
-            <AllDone view={view} onMore={() => setExtra(extra + 10)} />
+            <AllDone view={view} onMore={() => setExtra(Math.max(extra, view.done - view.goal) + 10)} />
             {!sample && <ReminderOffer />}
           </>
         )}

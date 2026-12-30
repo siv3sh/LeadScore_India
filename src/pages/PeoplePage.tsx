@@ -19,6 +19,22 @@ const FILTERS: { id: LeadFilter; label: string; empty: string }[] = [
   { id: 'closed', label: 'Closed', empty: 'Nobody is marked as not interested, unreachable or fake.' },
 ];
 
+/** The same rules the server lists people by. */
+function belongs(lead: LeadView, filter: LeadFilter): boolean {
+  switch (filter) {
+    case 'all':
+      return true;
+    case 'bought':
+      return lead.status === 'won';
+    case 'closed':
+      return lead.state === 'done' && lead.status !== 'won';
+    default:
+      return lead.state === filter;
+  }
+}
+
+const bySoonest = (a: LeadView, b: LeadView) => (a.followUpAt ?? '').localeCompare(b.followUpAt ?? '');
+
 interface Page {
   people: LeadView[];
   total: number;
@@ -156,11 +172,14 @@ export default function PeoplePage() {
           lead={editing}
           onClose={() => setEditing(null)}
           onSaved={(lead) => {
-            const moved = lead.state !== editing.state || lead.status !== editing.status;
             // Marked as bought under Follow-ups, say: they no longer belong in this list.
-            if (moved && filter.id !== 'all') {
+            if (!belongs(lead, filter.id)) {
               setData((d) => d && { total: d.total - 1, people: d.people.filter((p) => p.id !== lead.id) });
-            } else replace(lead);
+            } else {
+              replace(lead);
+              // A new day can put them under another heading.
+              if (filter.id === 'waiting') setData((d) => d && { ...d, people: [...d.people].sort(bySoonest) });
+            }
             setEditing(null);
           }}
           onDeleted={() => {
@@ -301,7 +320,7 @@ function EditSheet({ lead, onClose, onSaved, onDeleted }: {
         {result === 'bought' && (
           <div>
             <label htmlFor="person-amount" className="field-label">Sale amount in ₹ (optional)</label>
-            <input id="person-amount" type="number" inputMode="numeric" min={0} value={amount} onChange={(e) => setAmount(e.target.value)} className="input-field" />
+            <input id="person-amount" type="number" inputMode="decimal" step="0.01" min={0} max={1000000000} value={amount} onChange={(e) => setAmount(e.target.value)} className="input-field" />
           </div>
         )}
         {result === 'later' && (

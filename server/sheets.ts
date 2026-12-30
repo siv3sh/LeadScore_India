@@ -63,11 +63,43 @@ export async function downloadSheet(link: string): Promise<string> {
   return csv;
 }
 
+const COLUMNS = {
+  name: 'Name', phone: 'Phone', city: 'City', source: 'Where they came from', created_at: 'Enquiry date',
+  status: 'Result', note: 'Notes', order_value: 'Sale amount',
+} as const;
+type Column = keyof typeof COLUMNS;
+const KEYS = Object.keys(COLUMNS) as Column[];
+
+const seenIn = (headers: string[], mapping: ColumnMapping) => KEYS.filter((key) => headers.includes(mapping[key] ?? ''));
+
+/**
+ * The owner's own choice of columns, kept for as long as the Sheet has them. One that
+ * was renamed is looked for again, and named in `lost` when it cannot be found.
+ */
+export function currentColumns(chosen: ColumnMapping, seen: string[], headers: string[], rows: string[][]) {
+  const guess = guessColumnMapping(headers, rows);
+  const mapping = { ...chosen };
+  const kept = seenIn(headers, chosen);
+  const used = new Set(kept.map((key) => chosen[key]));
+  const lost: string[] = [];
+  for (const key of KEYS) {
+    // Empty means they said it is not in their Sheet.
+    if (!chosen[key] || kept.includes(key)) continue;
+    const found = guess[key];
+    if (found && headers.includes(found) && !used.has(found)) {
+      mapping[key] = found;
+      used.add(found);
+    } else if (seen.includes(key)) lost.push(COLUMNS[key]);
+  }
+  return { mapping, lost, seen: [...new Set([...seen, ...seenIn(headers, mapping)])] };
+}
+
 export async function connectSheet(user: UserDoc, url: string, mapping: ColumnMapping): Promise<ImportSummary> {
-  const summary = await importLeads(user, await downloadSheet(url), mapping);
+  const csv = await downloadSheet(url);
+  const summary = await importLeads(user, csv, mapping);
   await (await users()).updateOne(
     { _id: user._id },
-    { $set: { sheet: { url, mapping, syncedAt: new Date(), error: null } } }
+    { $set: { sheet: { url, mapping, seen: seenIn(parseCSV(csv).headers, mapping), syncedAt: new Date(), error: summary.blocked ?? null } } }
   );
   return summary;
 }
@@ -77,15 +109,17 @@ export async function syncSheet(user: UserDoc): Promise<ImportSummary> {
   const collection = await users();
   try {
     const csv = await downloadSheet(user.sheet.url);
-    // Renamed or moved columns would otherwise be read as empty.
     const { headers, rows } = parseCSV(csv);
-    const { name, phone } = user.sheet.mapping;
-    const mapping =
-      headers.includes(name) && headers.includes(phone) ? user.sheet.mapping : guessColumnMapping(headers, rows);
+    const { mapping, lost, seen } = currentColumns(user.sheet.mapping, user.sheet.seen ?? [], headers, rows);
     const summary = await importLeads(user, csv, mapping, { isSync: true });
+    const problem = [
+      summary.blocked,
+      lost.length > 0 && `These columns are no longer in your Sheet, so they are not read: ${lost.join(', ')}. Connect the Sheet again to choose the new ones.`,
+    ].filter(Boolean).join(' ') || null;
     await collection.updateOne(
-      { _id: user._id },
-      { $set: { 'sheet.syncedAt': new Date(), 'sheet.error': null, 'sheet.mapping': mapping } }
+      // Disconnected meanwhile: setting its parts would bring half of it back.
+      { _id: user._id, sheet: { $ne: null } },
+      { $set: { 'sheet.syncedAt': new Date(), 'sheet.error': problem, 'sheet.mapping': mapping, 'sheet.seen': seen } }
     );
     return summary;
   } catch (err) {

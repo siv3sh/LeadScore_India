@@ -165,7 +165,9 @@ const SOURCE_ALIASES: Record<string, string> = {
 export function normalizeSource(value: string): string {
   const cleaned = value.toLowerCase().trim();
   if (cleaned in {}) return 'other';
-  return SOURCE_ALIASES[cleaned.replace(/[^a-z0-9]/g, '')] ?? (cleaned || 'other');
+  const key = cleaned.replace(/[^a-z0-9]/g, '');
+  // "constructor!" becomes a word every object has, so look only at our own.
+  return (key in {} ? undefined : SOURCE_ALIASES[key]) ?? (cleaned || 'other');
 }
 
 const NUMERIC_DATE =
@@ -226,9 +228,58 @@ function readTimestamp(value: string, monthFirst: boolean): string | null {
   if (/^\d{1,3}$/.test(trimmed)) return null;
   const numeric = NUMERIC_DATE.exec(trimmed);
   if (numeric) return parseNumericDate(numeric, monthFirst);
+  const yearless = readYearless(trimmed, monthFirst);
+  if (yearless) return yearless;
+  // JavaScript reads "Shop 12" as December 2001, so the rest must look like a date.
+  const isoLike = /^\d{4}[-/.]\d{1,2}[-/.]\d{1,2}/.test(trimmed);
+  const named = (trimmed.match(/[a-z]+/gi) ?? []).some((word) => monthNumber(word) >= 0);
+  const hasYear = /(^|\D)(19|20)\d{2}(\D|$)/.test(trimmed) || /^\d{1,2}[\s-]*[a-z]+\.?[\s,-]+\d{2}(\s|,|$)/i.test(trimmed);
+  if (!isoLike && !(named && hasYear)) return null;
   const parsed = new Date(trimmed);
   if (isNaN(parsed.getTime())) return null;
   return parsed.toISOString();
+}
+
+const MONTHS = [
+  'january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december',
+];
+
+/** 7 for "Aug" or "August", -1 for any other word. */
+function monthNumber(word: string): number {
+  return word.length < 3 ? -1 : MONTHS.findIndex((month) => month.startsWith(word.toLowerCase()));
+}
+
+/**
+ * "5-Aug" is how Excel and Google Sheets show a date by default. It means the latest
+ * 5 August that is not still to come. "Aug-26" is their way to show August 2026.
+ */
+function readYearless(value: string, monthFirst: boolean): string | null {
+  const text = value
+    .replace(/^(sun|mon|tue|wed|thu|fri|sat)[a-z]*[,\s]+/i, '')
+    .replace(/[,\s]+\d{1,2}:\d{2}(:\d{2})?\s*(am|pm)?$/i, '');
+  const now = new Date();
+
+  const monthYear = /^([a-z]+)-(\d{2})$/i.exec(text);
+  if (monthYear && monthNumber(monthYear[1]) >= 0) {
+    return new Date(2000 + Number(monthYear[2]), monthNumber(monthYear[1]), 1).toISOString();
+  }
+
+  const dayName = /^(\d{1,2})[\s./-]*([a-z]+)\.?$/i.exec(text);
+  const nameDay = /^([a-z]+)\.?\s*(\d{1,2})$/i.exec(text);
+  const numbers = /^(\d{1,2})[/-](\d{1,2})$/.exec(text);
+  let day: number;
+  let month: number;
+  if (dayName) [day, month] = [Number(dayName[1]), monthNumber(dayName[2])];
+  else if (nameDay) [day, month] = [Number(nameDay[2]), monthNumber(nameDay[1])];
+  else if (numbers) [day, month] = monthFirst ? [Number(numbers[2]), Number(numbers[1]) - 1] : [Number(numbers[1]), Number(numbers[2]) - 1];
+  else return null;
+  if (month < 0 || month > 11) return null;
+  // Eight years back always reaches a 29 February.
+  for (let year = now.getFullYear(); year >= now.getFullYear() - 8; year--) {
+    const date = new Date(year, month, day);
+    if (date.getMonth() === month && date.getDate() === day && date <= now) return date.toISOString();
+  }
+  return null;
 }
 
 type Delimiter = ',' | '\t' | ';';
@@ -291,7 +342,7 @@ function parseQuotedText(text: string, delimiter: Delimiter): string[][] | null 
   for (let i = 0; i < text.length; i++) {
     const char = text[i];
     if (inQuotes) {
-      if (char !== '"') cell += char === '\n' || char === '\r' ? ' ' : char;
+      if (char !== '"') cell += char === '\r' ? '' : char;
       else if (text[i + 1] === '"') {
         cell += '"';
         i++;
@@ -325,7 +376,7 @@ export function parseCSV(text: string): { headers: string[]; rows: string[][] } 
   if (headerRow.some(looksLikePhone)) {
     return { headers: headerRow.map((_, i) => `column ${i + 1}`), rows: records };
   }
-  return { headers: headerRow.map((h) => h.toLowerCase()), rows };
+  return { headers: headerRow.map((h) => h.replace(/\s*\n\s*/g, ' ').toLowerCase()), rows };
 }
 
 export interface ColumnMapping {
@@ -390,7 +441,7 @@ export function guessColumnMapping(headers: string[], rows: string[][] = []): Co
     source: findCol(['source', 'channel', 'origin', 'platform']) ?? 'source',
     created_at: findCol(['created_at', 'created', 'lead_date', 'enquiry_date', 'inquiry_date', 'date', 'timestamp', 'submit_time']) ?? 'created_at',
     last_contacted_at: findCol(['last_contact', 'last_touch', 'contacted_at', 'contacted_on', 'contact_date']) ?? undefined,
-    order_value: findCol(['order_value', 'value', 'amount', 'revenue', 'aov']) ?? 'order_value',
+    order_value: findCol(['order_value', 'sale_amount', 'value', 'amount', 'revenue', 'aov']) ?? 'order_value',
     num_orders: findCol(['num_orders', 'orders', 'order_count', 'purchases']) ?? 'num_orders',
     status: findCol(['status', 'stage', 'outcome', 'result', 'remark', 'response', 'feedback']) ?? 'status',
     note: findCol(['note', 'notes', 'remark', 'remarks', 'comment', 'requirement', 'message', 'interested_in', 'looking_for', 'product', 'description']),
@@ -427,7 +478,10 @@ export function mapRowsToLeadsWithHeaders(
   const contactedMonthFirst = columnIsMonthFirst(idx.last_contacted_at);
 
   return rows.map((row, i) => {
-    const getVal = (i: number): string => (i >= 0 && i < row.length ? row[i] : '');
+    // Our own export puts ' before a cell that Excel would run as a formula.
+    const getText = (i: number): string => (i >= 0 && i < row.length ? row[i].replace(/^'(?=\s*[=@+-])/, '') : '');
+    /** On one line. Only a note keeps its line breaks. */
+    const getVal = (i: number): string => getText(i).replace(/\s*\n\s*/g, ' ');
     const parseNum = (s: string, def = 0): number => {
       const n = parseFloat(s.replace(/[^0-9.-]/g, ''));
       return isNaN(n) ? def : n;
@@ -447,7 +501,7 @@ export function mapRowsToLeadsWithHeaders(
       status: normalizeStatus(getVal(idx.status)),
       // A result column often holds remarks instead: "wants blue sofa, call after 6".
       note: [...new Set([idx.note, idx.status])]
-        .map(getVal)
+        .map(getText)
         .filter((value) => value && !(getVal(idx.status) === value && isStage(value)))
         .join('. '),
     };

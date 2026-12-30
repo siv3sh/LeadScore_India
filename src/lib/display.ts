@@ -14,7 +14,8 @@ const SOURCE_LABELS: Record<string, string> = {
 
 export function formatSource(source: string | null): string {
   if (!source) return '—';
-  const known = SOURCE_LABELS[source.toLowerCase()];
+  const key = source.toLowerCase();
+  const known = key in {} ? undefined : SOURCE_LABELS[key];
   if (known) return known;
   // An unrecognised source still needs to read like a label, not a slug.
   return source
@@ -60,7 +61,10 @@ export function whatsappNumber(phone: string | null): string | null {
 /** tel: URIs must not contain spaces or formatting characters. */
 export function telLink(phone: string | null): string | null {
   if (!phone) return null;
-  const cleaned = phone.replace(/[^\d+]/g, '');
+  let cleaned = phone.replace(/[^\d+]/g, '');
+  // Spreadsheets often drop the + from +91, and phones do not dial 91 98470 00000 without it.
+  if (/^91\d{10}$/.test(cleaned)) cleaned = `+${cleaned}`;
+  else if (/^910\d{10}$/.test(cleaned)) cleaned = `+91${cleaned.slice(3)}`;
   return cleaned.replace(/\D/g, '').length >= 6 ? `tel:${cleaned}` : null;
 }
 

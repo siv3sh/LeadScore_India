@@ -7,6 +7,37 @@ export function isShortened(value: string): boolean {
 }
 
 /**
+ * Ways a number is written, surest first. An Indian mobile has exactly ten digits, so
+ * whatever follows it ("2 seater", "5pm") is never taken as part of the number.
+ */
+const NUMBERS = [
+  // +91 or 0091, a separate 91, 91 joined to a number written in one or two halves, 0, or none.
+  /(?<!\d)(?:(?:\+|00)91[\s-]?|91[\s-]|91(?=[6-9]\d{4}[\s-]?\d{5}(?!\d))|0[\s-]?)?[6-9](?:[\s-]?\d){9}(?!\d)/,
+  // A landline with its area code.
+  /(?<!\d)0(?:[\s-]?\d){10}(?!\d)/,
+];
+const FOREIGN = /\+(?!91)\d(?:[\s-]?\d){9,13}(?!\d)/;
+const ANY_NUMBER = /\+?\d(?:[\s-]?\d){9,13}/;
+
+/** "+65 9123 4567 10" is a number and a quantity: a short last group after longer ones. */
+function withoutQuantity(found: string): string {
+  const shorter = /^(.*\d{3})[\s-]\d{1,2}$/.exec(found)?.[1];
+  return shorter && shorter.replace(/\D/g, '').length >= 10 ? shorter : found;
+}
+
+/** The first phone number inside a sentence, exactly as it is written there. */
+export function findNumber(text: string): { text: string; index: number } | null {
+  const foreign = FOREIGN.exec(text);
+  if (foreign) return { text: withoutQuantity(foreign[0]), index: foreign.index };
+  for (const pattern of NUMBERS) {
+    const found = pattern.exec(text);
+    if (found) return { text: found[0], index: found.index };
+  }
+  const found = ANY_NUMBER.exec(text);
+  return found && { text: withoutQuantity(found[0]), index: found.index };
+}
+
+/**
  * One dialable number from a phone cell. Spreadsheets hold 9847012345.0,
  * 9.847012345E+09, two numbers with a slash, or a name beside the number.
  * Reading digits straight from those would give somebody else's number.
@@ -21,6 +52,8 @@ export function cleanPhone(value: string): string {
   const digits = phone.replace(/\D/g, '');
   if (digits.length <= 13 && /^[+\d\s().-]*$/.test(phone)) return phone;
   // More than one number, or words around it: keep the first that is long enough.
+  const beside = /\p{L}/u.test(phone) ? findNumber(phone)?.text : null;
+  if (beside) return beside;
   const parts = phone.match(/\+?\d[\d\s().-]*/g) ?? [];
   const first = parts.find((part) => part.replace(/\D/g, '').length >= 10)?.trim() ?? phone;
   if (first.replace(/\D/g, '').length <= 15) return first;

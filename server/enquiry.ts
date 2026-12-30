@@ -15,7 +15,7 @@ export async function setForm(user: UserDoc, on: boolean): Promise<string | null
 }
 
 async function owner(code: string): Promise<UserDoc> {
-  const user = /^[\w-]{8}$/.test(code) ? await (await users()).findOne({ formCode: code }) : null;
+  const user = /^[\w-]{8}$/.test(code) ? await (await users()).findOne({ formCode: code, pausedAt: { $exists: false } }) : null;
   if (!user) throw new UserError('This enquiry form is no longer in use. Please contact the business directly.', 404);
   return user;
 }
@@ -33,6 +33,7 @@ export async function submitForm(
   const user = await owner(code);
   // Generous per address, since everyone in a shop shares its Wi-Fi.
   await limitAttempts(`form-ip:${code}:${ip}`, 30, 60);
+  await limitAttempts(`form-ip-day:${code}:${ip}`, 60, 1440);
   await limitAttempts(`form:${code}`, 300, 1440);
   if (!input.name) throw new UserError('Enter your name.');
   const source = SOURCES.includes(input.source) ? input.source : 'website';

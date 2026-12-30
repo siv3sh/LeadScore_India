@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { ShopPage } from '@/components/Shop';
 import BrandLogo from '@/components/BrandLogo';
 import { PasswordInput } from '@/components/PasswordInput';
@@ -25,8 +25,7 @@ function GoogleMark() {
 }
 
 export default function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
-  const { setAccount } = useAuth();
-  const navigate = useNavigate();
+  const { setAccount, expired } = useAuth();
   const [form, setForm] = useState({ businessName: '', email: '', password: '' });
   const [forgot, setForgot] = useState(false);
   const [sent, setSent] = useState(false);
@@ -70,7 +69,7 @@ export default function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
         return;
       }
       const account = await api<Account>(`/auth/${mode}`, { method: 'POST', body: { ...form, invite } });
-      navigate('/', { replace: true });
+      // This page then has nothing to show, so the router goes on to the page they wanted.
       setAccount(account);
     } catch (err) {
       setError(errorText(err));
@@ -105,6 +104,9 @@ export default function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
           )}
         </div>
         {error && <Notice tone="error">{error}</Notice>}
+        {expired && mode === 'login' && !forgot && !error && (
+          <Notice tone="info">You were signed out because it has been a while. Sign in to carry on. Your list is safe.</Notice>
+        )}
         {sent && <Notice tone="success">If that email has an account, a link is on its way. It works for one hour.</Notice>}
         {google && !forgot && (
           <>

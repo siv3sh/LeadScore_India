@@ -86,6 +86,12 @@ describe('telLink', () => {
     expect(telLink('(022) 4567-8900')).toBe('tel:02245678900');
   });
 
+  it('puts back the plus a spreadsheet dropped', () => {
+    expect(telLink('919847012345')).toBe('tel:+919847012345');
+    expect(telLink('91 09847012345')).toBe('tel:+919847012345');
+    expect(telLink('9198470123')).toBe('tel:9198470123');
+  });
+
   it('rejects anything too short to dial', () => {
     expect(telLink('12345')).toBeNull();
     expect(telLink('n/a')).toBeNull();

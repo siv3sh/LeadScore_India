@@ -5,7 +5,7 @@ import { COMPANY } from '../src/lib/company.js';
 import { INVITED_TRIAL_DAYS, TRIAL_DAYS } from '../src/lib/trial.js';
 import { attempts, costs, ensureIndexes, leads, pushDevices, removedLeads, resetTokens, sessions, users, type UserDoc } from './db.js';
 import type { GooglePerson } from './google.js';
-import { UserError } from './input.js';
+import { newPassword, UserError } from './input.js';
 import { mailSite, sendMail } from './mail.js';
 import { emailContent } from './messages.js';
 
@@ -180,10 +180,11 @@ export async function requestReset(email: string): Promise<void> {
 }
 
 export async function resetPassword(token: string, password: string): Promise<ObjectId> {
-  const entry = await (await resetTokens()).findOneAndDelete({
-    _id: hashToken(token),
-    expiresAt: { $gt: new Date() },
-  });
+  const link = { _id: hashToken(token), expiresAt: { $gt: new Date() } };
+  const owner = await (await resetTokens()).findOne(link);
+  // Checked before the link is used up, so they can choose another password.
+  if (owner) newPassword(password, (await (await users()).findOne({ _id: owner.userId }))?.email);
+  const entry = await (await resetTokens()).findOneAndDelete(link);
   if (!entry) throw new UserError('That link has expired. Ask for a new one.', 410);
   await setPassword(entry.userId, password);
   // Only the owner of the address could have opened the link.

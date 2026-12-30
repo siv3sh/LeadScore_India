@@ -1,3 +1,5 @@
+import { findNumber } from './phone';
+
 /** Chrome on Android can hand over only the contacts someone picks. Other browsers cannot. */
 interface ContactPicker {
   select(fields: ['name', 'tel'], options: { multiple: true }): Promise<{ name?: string[]; tel?: string[] }[]>;
@@ -16,21 +18,28 @@ export async function pickContacts(): Promise<string | null> {
   return rows.length > 0 ? `name,phone\n${rows.join('\n')}` : null;
 }
 
-const NUMBER = /\+?\d(?:[\s-]?\d){9,13}/;
-
 /** The phone number inside something copied from a chat. */
-export const numberIn = (text: string) => NUMBER.exec(text)?.[0] ?? null;
+export const numberIn = (text: string) => findNumber(text)?.text ?? null;
 
-/** "Anjali 98470 00000", the way people write in notes and chats, as a name and a number. */
+/**
+ * "Anjali 98470 00000 2 seater sofa", the way people write in notes and chats, as a
+ * name, a number and a note.
+ */
 export function separateNumbers(text: string): string {
   if (/[,;\t|]/.test(text)) return text;
-  return text
-    .split(/\r?\n/)
-    .map((line) => {
-      const found = NUMBER.exec(line);
-      if (!found) return line;
-      const name = (line.slice(0, found.index) + line.slice(found.index + found[0].length)).replace(/^[\s:.-]+|[\s:.-]+$/g, '');
-      return `${name},${found[0]}`;
-    })
-    .join('\n');
+  const tidy = (part: string) => part.replace(/^[\s:.-]+|[\s:.-]+$/g, '');
+  const lines = text.split(/\r?\n/).filter((line) => line.trim());
+  const found = lines.map(findNumber);
+  const first = found.findIndex(Boolean);
+  if (first < 0) return text;
+  // Lines above the first number are a title or column names.
+  const rows = lines.slice(first).map((line, i) => {
+    const number = found[first + i];
+    if (!number) return [tidy(line), '', ''];
+    const before = tidy(line.slice(0, number.index));
+    const after = tidy(line.slice(number.index + number.text.length));
+    // With nothing in front, what follows is the name, unless it is "2 seater" or "5pm".
+    return before || /^\d/.test(after) ? [before, number.text, after] : [after, number.text, ''];
+  });
+  return ['name,phone,note', ...rows.map((row) => row.map(cell).join(','))].join('\n');
 }

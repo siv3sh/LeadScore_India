@@ -295,7 +295,7 @@ app.post('/me/delete', async (c) => {
 });
 
 app.get('/today', async (c) => {
-  const extra = Math.min(200, Math.max(0, Math.trunc(Number(c.req.query('extra'))) || 0));
+  const extra = Math.min(5000, Math.max(0, Math.trunc(Number(c.req.query('extra'))) || 0));
   const [today, ads] = await Promise.all([people.getToday(c.var.user, extra), meta.getMeta(c.var.user)]);
   return c.json({ ...today, adsProblem: ads.pages.find((page) => page.error)?.error ?? null });
 });
@@ -427,7 +427,7 @@ function readOutcome(body: Body): Outcome {
       if (body.amount === null || body.amount === undefined) return { type: 'bought', amount: null };
       const amount = Number(body.amount);
       if (!Number.isFinite(amount) || amount < 0 || amount > 1e9) throw new UserError('Enter the amount in rupees.');
-      return { type: 'bought', amount: Math.round(amount) };
+      return { type: 'bought', amount: Math.round(amount * 100) / 100 };
     }
     case 'later': {
       return { type: 'later', days: daysAhead(body.days), note: text(body.note, 300) };
@@ -453,7 +453,7 @@ function readMapping(value: unknown): ColumnMapping {
     created_at: column('created_at'),
     status: column('status'),
     note: column('note'),
-    order_value: '',
+    order_value: column('order_value'),
     num_orders: '',
   };
   if (!mapping.phone) throw new UserError('Choose which column holds the phone number.');
@@ -476,7 +476,7 @@ app.post('/import', async (c) => {
 
 app.post('/sheet/preview', async (c) => {
   const { headers, rows } = parseCSV(await downloadSheet(text((await readBody(c)).url, 500)));
-  return c.json({ headers, rows: rows.slice(0, 20), total: rows.length, mapping: guessColumnMapping(headers, rows) });
+  return c.json({ headers, rows: rows.slice(0, 200), total: rows.length, mapping: guessColumnMapping(headers, rows) });
 });
 
 app.put('/sheet', async (c) => {

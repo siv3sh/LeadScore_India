@@ -54,7 +54,13 @@ export default function ImportPage() {
 
   function review(csv: string, note: string | null) {
     const { headers, rows } = parseCSV(csv);
-    if (rows.length === 0) throw new Error('There are column names but no people underneath.');
+    if (rows.length === 0) {
+      throw new Error(
+        headers.some((header) => /name|phone|mobile|number|contact/.test(header))
+          ? 'There are column names but no people underneath.'
+          : 'No phone number was found. Put each person on their own line, with their number.'
+      );
+    }
     setDraft({
       headers, rows, total: rows.length, note,
       mapping: guessColumnMapping(headers, rows),
@@ -338,7 +344,7 @@ function FromChat() {
   );
 }
 
-const COLUMNS: { key: 'name' | 'phone' | 'source' | 'created_at' | 'status' | 'city' | 'note'; label: string }[] = [
+const COLUMNS: { key: 'name' | 'phone' | 'source' | 'created_at' | 'status' | 'city' | 'note' | 'order_value'; label: string }[] = [
   { key: 'name', label: 'Name' },
   { key: 'phone', label: 'Phone' },
   { key: 'source', label: 'Where they came from' },
@@ -346,6 +352,7 @@ const COLUMNS: { key: 'name' | 'phone' | 'source' | 'created_at' | 'status' | 'c
   { key: 'status', label: 'Result' },
   { key: 'city', label: 'City' },
   { key: 'note', label: 'Notes or remarks' },
+  { key: 'order_value', label: 'Sale amount' },
 ];
 const RESULT_LABELS: Record<string, string> = { won: 'Bought', lost: 'Not interested', no_response: 'No answer', junk: 'Fake or wrong number' };
 
@@ -356,9 +363,12 @@ function Review({ draft, error, onBack, onAdd }: {
   onAdd: (mapping: ColumnMapping) => Promise<void>;
 }) {
   const [mapping, setMapping] = useState(draft.mapping);
-  const sample = mapRowsToLeadsWithHeaders(draft.headers, draft.rows.slice(0, 3), mapping);
-  const phoneFound = sample.some((lead) => phoneKey(lead.phone));
   const phoneIndex = draft.headers.indexOf(mapping.phone);
+  const withPhone = draft.rows.findIndex((row) => phoneKey(row[phoneIndex] ?? ''));
+  const phoneFound = withPhone >= 0;
+  // From the first person with a number, when the list starts with a few without one.
+  const from = withPhone > 2 ? withPhone : 0;
+  const sample = mapRowsToLeadsWithHeaders(draft.headers, draft.rows.slice(from, from + 3), mapping);
   const shortened = draft.rows.filter((row) => isShortened(row[phoneIndex] ?? '')).length;
   const statusIndex = draft.headers.indexOf(mapping.status);
   const learned = statusIndex >= 0 && draft.rows.some((row) => RESOLVED_STATUSES.includes(normalizeStatus(row[statusIndex] ?? '')));
@@ -366,12 +376,12 @@ function Review({ draft, error, onBack, onAdd }: {
   return (
     <>
       <h1 className="page-title">Does this look right?</h1>
-      <p className="mt-1 text-slate-700">{draft.total.toLocaleString('en-IN')} rows found. Here are the first few.</p>
+      <p className="mt-1 text-slate-700">{draft.total.toLocaleString('en-IN')} rows found. {from > 0 ? 'Here are the first with a phone number.' : 'Here are the first few.'}</p>
       <div className="mt-4 space-y-4">
         {draft.note && <Notice tone="info">{draft.note}</Notice>}
         {error && <Notice tone="error">{error}</Notice>}
         {!phoneFound && shortened === 0 && (
-          <Notice tone="error">No phone numbers found in the first rows. Choose the phone column below, or add phone numbers to your list.</Notice>
+          <Notice tone="error">No phone numbers found{draft.rows.length < draft.total ? ' in the first rows' : ''}. Choose the phone column below, or add phone numbers to your list.</Notice>
         )}
         {shortened > 0 && (
           <Notice tone="error">
@@ -419,7 +429,7 @@ function Review({ draft, error, onBack, onAdd }: {
             : 'There are no past results in this list, so people are ranked by where they came from and how recent they are.'}
         </p>
         <div className="flex flex-wrap gap-3">
-          <button onClick={() => void onAdd(mapping)} disabled={!phoneFound} className="btn-primary min-h-14 text-lg">
+          <button onClick={() => void onAdd(mapping)} disabled={!phoneFound && draft.rows.length === draft.total} className="btn-primary min-h-14 text-lg">
             Yes, add them
           </button>
           <button onClick={onBack} className="btn-secondary min-h-14">Start again</button>
@@ -437,7 +447,8 @@ function Done({ summary, onMore }: { summary: ImportSummary; onMore: () => void 
     summary.history > 0 && `${count(summary.history, 'past result', 'past results')} saved to improve the ranking. These do not use up your plan.`,
     summary.repeats > 0 && `${count(summary.repeats, 'repeat enquiry was', 'repeat enquiries were')} merged, so nobody is called twice.`,
     summary.noPhone > 0 && `${count(summary.noPhone, 'row was', 'rows were')} left out without a usable phone number.`,
-    summary.overLimit > 0 && `${count(summary.overLimit, 'person did', 'people did')} not fit in this month’s plan. The newest enquiries were added first.`,
+    summary.blocked && `${count(summary.overLimit, 'new person was', 'new people were')} not added. ${summary.blocked}`,
+    summary.overLimit > 0 && !summary.blocked && `${count(summary.overLimit, 'person did', 'people did')} not fit in this month’s plan. The newest enquiries were added first.`,
   ].filter(Boolean);
   return (
     <>

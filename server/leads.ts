@@ -28,10 +28,11 @@ import {
   type LeadDoc,
   type LeadProgress,
   type LeadStatus,
+  type Sale,
   type UserDoc,
 } from './db.js';
 import { UserError } from './input.js';
-import { reservePlaces } from './plan.js';
+import { currentMonth, reservePlaces, returnPlaces } from './plan.js';
 
 /** Tries without a reply before someone leaves the daily list. */
 const MAX_ATTEMPTS = 3;
@@ -147,6 +148,13 @@ function importedStatus(status: string): LeadStatus {
   return status === 'new' || status === 'open' || status === 'unknown' ? 'new' : 'contacted';
 }
 
+/** Older records hold only the last sale, in closedAt and saleAmount. */
+function salesOf(lead: LeadDoc): Sale[] {
+  if (lead.sales) return lead.sales;
+  const bought = lead.status === 'won' || (lead.boughtBefore && lead.status !== 'lost');
+  return bought && lead.closedAt ? [{ at: lead.closedAt, amount: lead.saleAmount }] : [];
+}
+
 const isClosed = (status: LeadStatus) => status === 'won' || status === 'lost' || status === 'junk';
 
 function freshProgress(status: LeadStatus): LeadProgress {
@@ -183,16 +191,17 @@ function newLead(userId: ObjectId, raw: RawLead, key: string, boughtBefore: bool
     demo: false,
     createdAt: new Date(),
     ...freshProgress(status),
+    saleAmount: status === 'won' && raw.order_value > 0 && raw.order_value <= 1e9 ? raw.order_value : null,
   };
 }
 
-/** Someone who enquired again. A sale already made stays in Results. */
+/** Back on the list. Sales already made, and having been contacted this month, stay in Results. */
 function startAgain(lead: LeadDoc): Partial<LeadDoc> {
-  const bought = lead.status === 'won';
   return {
     ...freshProgress('new'),
-    boughtBefore: lead.boughtBefore || bought,
-    ...(bought && { closedAt: lead.closedAt, saleAmount: lead.saleAmount }),
+    lastContactedAt: lead.lastContactedAt,
+    boughtBefore: lead.boughtBefore || lead.status === 'won',
+    sales: salesOf(lead),
   };
 }
 
@@ -224,7 +233,15 @@ function changesFrom(existing: LeadDoc, incoming: LeadDoc): Partial<LeadDoc> {
   } else if (incoming.status !== existing.importedStatus && isClosed(incoming.status)) {
     Object.assign(changes, { status: incoming.status, state: 'done', followUpAt: null });
     // A sale first marked in the Sheet belongs in this month's results.
-    if (incoming.status !== existing.status) changes.closedAt = new Date();
+    if (incoming.status !== existing.status) {
+      const now = new Date();
+      changes.closedAt = now;
+      changes.saleAmount = incoming.saleAmount;
+      changes.sales =
+        incoming.status === 'won' ? [...salesOf(existing), { at: now, amount: incoming.saleAmount }]
+        // Marked as sold by mistake, and corrected in the file.
+        : existing.status === 'won' ? salesOf(existing).slice(0, -1) : salesOf(existing);
+    }
   } else if (incoming.status !== existing.importedStatus && incoming.status !== 'new' && existing.state !== 'done') {
     changes.status = incoming.status;
   }
@@ -254,7 +271,6 @@ export async function importLeads(
 
   await ensureIndexes();
   const collection = await leads();
-  await collection.deleteMany({ userId: user._id, demo: true });
 
   const incoming = people.map((raw) => {
     const key = phoneKey(raw.phone)!;
@@ -264,16 +280,13 @@ export async function importLeads(
   });
   const existing = new Map<string, LeadDoc>();
   await inBatches(incoming, async (batch) => {
-    const found = collection.find({ userId: user._id, phoneKey: { $in: batch.map((l) => l.phoneKey) } });
+    const found = collection.find({ userId: user._id, demo: false, phoneKey: { $in: batch.map((l) => l.phoneKey) } });
     for await (const lead of found) existing.set(lead.phoneKey, lead);
   });
 
   const removed = new Set<string>();
   if (isSync) {
     for await (const { phoneKey: key } of (await removedLeads()).find({ userId: user._id })) removed.add(key);
-  } else {
-    // Adding a list by hand is a clear wish to have everyone on it.
-    await (await removedLeads()).deleteMany({ userId: user._id, phoneKey: { $in: incoming.map((l) => l.phoneKey) } });
   }
 
   const updates: AnyBulkWriteOperation<LeadDoc>[] = [];
@@ -289,32 +302,58 @@ export async function importLeads(
   const newestFirst = (a: LeadDoc, b: LeadDoc) =>
     (b.enquiredAt?.getTime() ?? 0) - (a.enquiredAt?.getTime() ?? 0);
   const toContact = fresh.filter((lead) => !isClosed(lead.status)).sort(newestFirst);
-  const kept = await collection.countDocuments({ userId: user._id, status: { $in: ['won', 'lost', 'junk'] } });
+  const kept = await collection.countDocuments({ userId: user._id, demo: false, status: { $in: ['won', 'lost', 'junk'] } });
   const history = fresh
     .filter((lead) => isClosed(lead.status))
     .sort(newestFirst)
     .slice(0, Math.max(0, MAX_HISTORY - kept));
-  const granted = toContact.length > 0 ? await reservePlaces(user, toContact.length) : 0;
+  let granted = 0;
+  let blocked: string | undefined;
+  try {
+    if (toContact.length > 0) granted = await reservePlaces(user, toContact.length);
+  } catch (err) {
+    // An ended plan takes nobody new, but sales and changes in the same list still count.
+    if (!(err instanceof UserError) || err.status !== 402 || updates.length + history.length === 0) throw err;
+    blocked = err.message;
+  }
+
+  // Nothing is changed until here, so a refused list leaves everything as it was.
+  await collection.deleteMany({ userId: user._id, demo: true });
+  if (!isSync) {
+    // Adding a list by hand is a clear wish to have everyone on it.
+    await (await removedLeads()).deleteMany({ userId: user._id, phoneKey: { $in: incoming.map((l) => l.phoneKey) } });
+  }
 
   await inBatches(updates, (batch) => collection.bulkWrite(batch, { ordered: false }));
   // An upsert, so two imports of the same person at once leave one record.
-  const inserts = [...toContact.slice(0, granted), ...history].map((lead) => ({
-    updateOne: {
-      filter: { userId: user._id, phoneKey: lead.phoneKey },
-      update: { $setOnInsert: lead },
-      upsert: true,
-    },
-  }));
-  await inBatches(inserts, (batch) => collection.bulkWrite(batch, { ordered: false }));
+  const insert = async (people: LeadDoc[]) => {
+    let inserted = 0;
+    const writes = people.map((lead) => ({
+      updateOne: {
+        filter: { userId: user._id, phoneKey: lead.phoneKey },
+        update: { $setOnInsert: lead },
+        upsert: true,
+      },
+    }));
+    await inBatches(writes, async (batch) => {
+      inserted += (await collection.bulkWrite(batch, { ordered: false })).upsertedCount;
+    });
+    return inserted;
+  };
+  const added = await insert(toContact.slice(0, granted));
+  // The other import got there first and has counted them.
+  await returnPlaces(user._id, granted - added);
+  const learned = await insert(history);
   await rankLeads(user._id);
 
   return {
-    added: granted,
+    added,
     updated: updates.length,
-    history: history.length,
+    history: learned,
     noPhone: mapped.length - withPhone.length,
     repeats: repeats.length,
     overLimit: toContact.length - granted,
+    ...(blocked && { blocked }),
   };
 }
 
@@ -352,7 +391,7 @@ export async function addLead(
     false
   );
   lead.note = input.note;
-  if (arrived) lead.arrivedAt = lead.createdAt;
+  if (arrived) Object.assign(lead, { arrivedAt: lead.createdAt, cameIn: true });
   if (days > 0) Object.assign(lead, { status: 'contacted', state: 'waiting', followUpAt: morningIn(days), planned: true });
   await collection.deleteMany({ userId: user._id, demo: true });
   try {
@@ -501,9 +540,18 @@ export async function getToday(user: UserDoc, extra: number): Promise<Omit<Today
   };
 }
 
-function progressOf(lead: LeadDoc): LeadProgress {
-  const { status, state, followUpAt, planned = false, lastContactedAt, lastVia, attempts, closedAt, saleAmount } = lead;
-  return { status, state, followUpAt, planned, lastContactedAt, lastVia, attempts, closedAt, saleAmount };
+function progressOf(lead: LeadDoc): NonNullable<LeadDoc['undo']> {
+  const { status, state, followUpAt, planned = false, lastContactedAt, lastVia, attempts, closedAt, saleAmount, boughtBefore } = lead;
+  return { status, state, followUpAt, planned, lastContactedAt, lastVia, attempts, closedAt, saleAmount, boughtBefore, sales: salesOf(lead) };
+}
+
+/**
+ * Someone from the public form who turns out to be fake gives their place in the plan
+ * back, so junk sent to the form cannot use it up. Taken again when that is corrected.
+ */
+async function settlePlace(lead: LeadDoc, status: LeadStatus): Promise<void> {
+  if (!lead.cameIn || currentMonth(lead.createdAt) !== currentMonth()) return;
+  await returnPlaces(lead.userId, Number(status === 'junk') - Number(lead.status === 'junk'));
 }
 
 async function findLead(user: UserDoc, id: ObjectId): Promise<LeadDoc> {
@@ -512,15 +560,18 @@ async function findLead(user: UserDoc, id: ObjectId): Promise<LeadDoc> {
   return lead;
 }
 
-async function saveProgress(lead: LeadDoc, changes: Partial<LeadProgress & Pick<LeadDoc, 'note'>>): Promise<LeadView> {
+async function saveProgress(lead: LeadDoc, changes: Partial<LeadProgress & Pick<LeadDoc, 'note' | 'boughtBefore'>>): Promise<LeadView> {
   const update = { ...changes, undo: progressOf(lead) };
   const collection = await leads();
   // Matching the last state means a double tap counts as one try, not two.
   const { matchedCount } = await collection.updateOne(
-    { _id: lead._id, userId: lead.userId, attempts: lead.attempts, state: lead.state },
+    { _id: lead._id, userId: lead.userId, attempts: lead.attempts, state: lead.state, status: lead.status },
     { $set: update }
   );
-  if (matchedCount === 1) return toView({ ...lead, ...update });
+  if (matchedCount === 1) {
+    await settlePlace(lead, update.status ?? lead.status);
+    return toView({ ...lead, ...update });
+  }
   const current = await collection.findOne({ _id: lead._id, userId: lead.userId });
   if (!current) throw new UserError('That person is no longer on your list.', 404);
   return toView(current);
@@ -529,12 +580,18 @@ async function saveProgress(lead: LeadDoc, changes: Partial<LeadProgress & Pick<
 /** Called when WhatsApp or the dialler is opened. */
 export async function recordContact(user: UserDoc, id: ObjectId, via: 'whatsapp' | 'call'): Promise<LeadView> {
   const lead = await findLead(user, id);
+  const now = new Date();
+  // Opening the chat again on the same day is the same try, and leaves their follow-up day alone.
+  const sameTry =
+    lead.state === 'waiting' && lead.lastContactedAt && lead.lastContactedAt >= startOfToday() &&
+    lead.followUpAt && lead.followUpAt > now;
+  if (sameTry) return saveProgress(lead, { lastVia: via, lastContactedAt: now });
   const attempts = lead.attempts + 1;
   const lastTry = attempts >= MAX_ATTEMPTS;
   return saveProgress(lead, {
     attempts,
     lastVia: via,
-    lastContactedAt: new Date(),
+    lastContactedAt: now,
     status: lastTry ? 'no_response' : 'contacted',
     state: lastTry ? 'done' : 'waiting',
     followUpAt: lastTry ? null : morningIn(FOLLOW_UP_DAYS),
@@ -544,15 +601,30 @@ export async function recordContact(user: UserDoc, id: ObjectId, via: 'whatsapp'
 
 export async function recordOutcome(user: UserDoc, id: ObjectId, outcome: Outcome): Promise<LeadView> {
   const lead = await findLead(user, id);
+  const bought = lead.status === 'won';
+  const sales = salesOf(lead);
+  const soldToday = bought && sales.length > 0 && sales[sales.length - 1].at >= startOfToday();
+  /** For someone marked as bought by mistake. */
+  const withoutLast = sales.slice(0, -1);
   switch (outcome.type) {
-    case 'bought':
+    case 'bought': {
+      const sale = { at: new Date(), amount: outcome.amount };
       return saveProgress(lead, {
-        status: 'won', state: 'done', followUpAt: null, closedAt: new Date(), saleAmount: outcome.amount,
+        status: 'won', state: 'done', followUpAt: null, closedAt: sale.at, saleAmount: sale.amount,
+        // Marked twice on one day, it is the amount being corrected.
+        sales: [...(soldToday ? withoutLast : sales), sale],
       });
+    }
     case 'not_interested':
-      return saveProgress(lead, { status: 'lost', state: 'done', followUpAt: null, closedAt: new Date() });
+      return saveProgress(lead, {
+        status: 'lost', state: 'done', followUpAt: null, closedAt: new Date(), saleAmount: null,
+        sales: bought ? withoutLast : sales,
+      });
     case 'junk':
-      return saveProgress(lead, { status: 'junk', state: 'done', followUpAt: null });
+      return saveProgress(lead, {
+        status: 'junk', state: 'done', followUpAt: null, closedAt: null, saleAmount: null,
+        sales: bought ? withoutLast : sales,
+      });
     case 'no_answer': {
       const lastTry = lead.attempts >= MAX_ATTEMPTS;
       return saveProgress(lead, {
@@ -570,10 +642,10 @@ export async function recordOutcome(user: UserDoc, id: ObjectId, outcome: Outcom
         }),
         status: 'contacted', state: 'waiting', followUpAt: morningIn(outcome.days), planned: true,
         // An agreed day is a fresh start, so earlier unanswered tries no longer count.
-        attempts: 0, closedAt: null, saleAmount: null,
+        attempts: 0, closedAt: null, saleAmount: null, sales, boughtBefore: lead.boughtBefore || bought,
       });
     case 'reopen':
-      return saveProgress(lead, freshProgress('new'));
+      return saveProgress(lead, { ...startAgain(lead), ...(soldToday && { sales: withoutLast, boughtBefore: lead.boughtBefore }) });
   }
 }
 
@@ -581,7 +653,10 @@ export async function undoLast(user: UserDoc, id: ObjectId): Promise<LeadView> {
   const lead = await findLead(user, id);
   if (!lead.undo) throw new UserError('There is nothing to undo.');
   const restored = { ...lead.undo, undo: null };
-  await (await leads()).updateOne({ _id: id, userId: user._id }, { $set: restored });
+  const { modifiedCount } = await (await leads()).updateOne(
+    { _id: id, userId: user._id, status: lead.status, undo: { $ne: null } }, { $set: restored }
+  );
+  if (modifiedCount === 1) await settlePlace(lead, restored.status);
   return toView({ ...lead, ...restored });
 }
 
@@ -609,7 +684,10 @@ export async function listLeads(
   const query: Filter<LeadDoc> = { userId: user._id, ...where };
   if (search) {
     const pattern = new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-    const digits = search.replace(/\D/g, '');
+    const typed = search.replace(/\D/g, '');
+    // Numbers are kept without +91 or the 0 in front.
+    const coded = /^\s*(\+|00)91/.test(search) || /^\s*91[\s-]/.test(search) || (typed.length > 10 && typed.startsWith('91'));
+    const digits = coded ? typed.replace(/^(00)?91/, '') : typed.replace(/^0/, '');
     query.$or = [
       { name: pattern },
       { city: pattern },
@@ -678,6 +756,12 @@ function csvCell(value: unknown): string {
   return /[",\r\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
 }
 
+/** Everything they have paid, or null when no amount is known. */
+function soldFor(lead: LeadDoc): number | null {
+  const amounts = salesOf(lead).map((sale) => sale.amount).filter((amount) => amount !== null);
+  return amounts.length > 0 ? amounts.reduce((sum, amount) => sum + amount, 0) : lead.saleAmount;
+}
+
 /** Written so the file can be imported again as it is. */
 export async function* exportCsv(user: UserDoc): AsyncGenerator<string> {
   // Without this mark, Excel garbles Hindi and Malayalam names.
@@ -686,7 +770,7 @@ export async function* exportCsv(user: UserDoc): AsyncGenerator<string> {
   for await (const lead of (await leads()).find({ userId: user._id, demo: false })) {
     yield [
       lead.name, lead.phone, lead.city, formatSource(lead.source), day(lead.enquiredAt),
-      STATUS_LABELS[lead.status], day(lead.lastContactedAt), lead.saleAmount, lead.note,
+      STATUS_LABELS[lead.status], day(lead.lastContactedAt), soldFor(lead), lead.note,
     ].map(csvCell).join(',') + '\n';
   }
 }
@@ -702,8 +786,20 @@ export async function getResults(user: UserDoc): Promise<ResultsView> {
     collection.countDocuments({ userId, lastContactedAt: { $gte: month } }),
     collection
       .aggregate<{ count: number; value: number }>([
-        { $match: { userId, closedAt: { $gte: month }, $or: [{ status: 'won' }, { boughtBefore: true, status: { $ne: 'lost' } }] } },
-        { $group: { _id: null, count: { $sum: 1 }, value: { $sum: { $ifNull: ['$saleAmount', 0] } } } },
+        {
+          $match: {
+            userId,
+            $or: [
+              { 'sales.at': { $gte: month } },
+              // Records from before every sale was kept. The same rule as salesOf.
+              { sales: { $exists: false }, closedAt: { $gte: month }, $or: [{ status: 'won' }, { boughtBefore: true, status: { $ne: 'lost' } }] },
+            ],
+          },
+        },
+        { $project: { sale: { $ifNull: ['$sales', [{ at: '$closedAt', amount: '$saleAmount' }]] } } },
+        { $unwind: '$sale' },
+        { $match: { 'sale.at': { $gte: month } } },
+        { $group: { _id: null, count: { $sum: 1 }, value: { $sum: { $ifNull: ['$sale.amount', 0] } } } },
       ])
       .toArray(),
     collection
