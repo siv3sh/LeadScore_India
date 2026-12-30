@@ -17,12 +17,14 @@ export default function ResetPasswordPage() {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
   const [linkFailed, setLinkFailed] = useState(!params.get('token'));
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     const problem = passwordProblem(password);
-    if (problem) return setError(problem);
+    setPasswordError(problem);
+    if (problem) return;
     setBusy(true);
     setError(null);
     try {
@@ -45,7 +47,7 @@ export default function ResetPasswordPage() {
             {linkFailed && <> <Link to="/login" className="font-semibold underline">Sign in or ask for a new link</Link></>}
           </Notice>
         )}
-        <PasswordInput id="new-password" label="New password" isNew value={password} onChange={setPassword} />
+        <PasswordInput id="new-password" label="New password" isNew error={passwordError} value={password} onChange={setPassword} />
         <button disabled={busy || linkFailed} className="btn-primary w-full min-h-12">Save and sign in</button>
       </form>
     </ShopPage>

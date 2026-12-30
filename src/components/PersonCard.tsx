@@ -98,13 +98,13 @@ export function PersonCard({ lead, account, onContact, onSkip, onLater }: Person
 
       <div className="mt-3 grid grid-cols-2 gap-3">
         {chat && (
-          <a href={chat} target="_blank" rel="noopener noreferrer" onClick={open('whatsapp')} className="btn-chat min-h-14 text-lg">
-            <MessageCircle className="w-6 h-6" aria-hidden="true" />
+          <a href={chat} target="_blank" rel="noopener noreferrer" onClick={open('whatsapp')} className="btn-chat min-h-14 !px-2 min-[360px]:text-lg">
+            <MessageCircle className="w-5 h-5 min-[360px]:w-6 min-[360px]:h-6" aria-hidden="true" />
             WhatsApp
           </a>
         )}
         {call && (
-          <a href={call} onClick={open('call')} className="btn-secondary min-h-14 text-lg">
+          <a href={call} onClick={open('call')} className="btn-secondary min-h-14 !px-2 min-[360px]:text-lg">
             <Phone className="w-5 h-5" aria-hidden="true" />
             Call
           </a>

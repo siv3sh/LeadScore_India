@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ShopPage } from '@/components/Shop';
-import { Notice, Spinner } from '@/components/ui';
+import { FieldError, Notice, Spinner } from '@/components/ui';
 import { api, errorText } from '@/lib/api';
+import { PHONE_ERROR, phoneProblem } from '@/lib/phone';
 import type { Language } from '@/types';
 
 const TEXT: Record<Language, Record<'ask' | 'name' | 'phone' | 'note' | 'send' | 'privacy' | 'thanks' | 'soon', string>> = {
@@ -70,7 +71,7 @@ export default function EnquiryPage() {
         ) : (
           <>
             {form && <p className="mt-1 text-slate-700">{words.ask}</p>}
-            {error && <div className="mt-4"><Notice tone="error">{error}</Notice></div>}
+            {error && error !== PHONE_ERROR && <div className="mt-4"><Notice tone="error">{error}</Notice></div>}
             {form && (
               <form onSubmit={submit} className="mt-4 space-y-4">
                 <div>
@@ -79,7 +80,8 @@ export default function EnquiryPage() {
                 </div>
                 <div>
                   <label htmlFor="your-phone" className="field-label">{words.phone}</label>
-                  <input id="your-phone" type="tel" required maxLength={30} autoComplete="tel" value={values.phone} onChange={set('phone')} className="input-field" />
+                  <input id="your-phone" type="tel" required maxLength={30} autoComplete="tel" value={values.phone} onChange={set('phone')} className="input-field" {...phoneProblem(error, 'your-phone')} />
+                  {error === PHONE_ERROR && <FieldError id="your-phone-error">{error}</FieldError>}
                 </div>
                 <div>
                   <label htmlFor="your-note" className="field-label">{words.note}</label>

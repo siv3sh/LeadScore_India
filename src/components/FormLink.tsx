@@ -35,7 +35,7 @@ async function downloadPoster(businessName: string, link: string) {
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, 1240, 1754);
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#111827';
+  ctx.fillStyle = '#14213D';
   let size = 110;
   do ctx.font = font(size, 700); while (ctx.measureText(businessName).width > 1080 && (size -= 6) > 36);
   ctx.fillText(businessName, 620, 290, 1080);

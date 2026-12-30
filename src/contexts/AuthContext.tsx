@@ -1,5 +1,5 @@
 import { createContext, useCallback, useEffect, useState, type ReactNode } from 'react';
-import { api, onSignedOut } from '@/lib/api';
+import { api, forgetEarly, onSignedOut } from '@/lib/api';
 import { turnOffReminder } from '@/lib/reminder';
 import { rememberUnanswered } from '@/lib/unanswered';
 import type { Account } from '@/types';
@@ -60,6 +60,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const change = useCallback((next: Account | null, how: 'expired' | 'left' | null) => {
     rememberSignedIn(next !== null);
     setEnded(next ? null : how);
+    if (!next) forgetEarly();
     setAccountState(next);
   }, []);
   const setAccount = useCallback((next: Account | null) => change(next, 'left'), [change]);

@@ -5,7 +5,7 @@ import { Select } from '@/components/Select';
 import { FormLink } from '@/components/FormLink';
 import { AddChoices, WAYS } from '@/components/AddChoices';
 import { MetaAds } from '@/components/MetaAds';
-import { Notice, Spinner } from '@/components/ui';
+import { FieldError, Notice, Spinner } from '@/components/ui';
 import { api, apiUpload, errorText } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import {
@@ -14,7 +14,7 @@ import {
 } from '@/lib/csvParser';
 import { canPickContacts, numberIn, pickContacts, separateNumbers } from '@/lib/contacts';
 import { formatSource, inDays, shortDate } from '@/lib/display';
-import { isShortened } from '@/lib/phone';
+import { isShortened, PHONE_ERROR, phoneProblem } from '@/lib/phone';
 import { readUploadAsCsv } from '@/lib/spreadsheet';
 import type { ImportSummary } from '@/types';
 
@@ -224,11 +224,12 @@ function OnePerson() {
 
   return (
     <form onSubmit={submit} className="space-y-4">
-      {error && <Notice tone="error">{error}</Notice>}
+      {error && error !== PHONE_ERROR && <Notice tone="error">{error}</Notice>}
       {added && <Notice tone="success">{added} is on your list. <Link to="/" className="font-semibold underline underline-offset-4">See today’s list</Link></Notice>}
       <div>
         <label htmlFor="new-phone" className="field-label">Phone</label>
-        <input id="new-phone" type="tel" required maxLength={30} value={form.phone} onChange={set('phone')} className="input-field" />
+        <input id="new-phone" type="tel" required maxLength={30} value={form.phone} onChange={set('phone')} className="input-field" {...phoneProblem(error, 'new-phone')} />
+        {error === PHONE_ERROR && <FieldError id="new-phone-error">{error}</FieldError>}
       </div>
       <div>
         <label htmlFor="new-name" className="field-label">Name</label>
@@ -310,7 +311,7 @@ function FromChat() {
 
   return (
     <form onSubmit={submit} className="space-y-4">
-      {error && <Notice tone="error">{error}</Notice>}
+      {error && error !== PHONE_ERROR && <Notice tone="error">{error}</Notice>}
       {added && <Notice tone="success">{added} <Link to="/" className="font-semibold underline underline-offset-4">See today’s list</Link></Notice>}
       <Choice label="Where did they message you?" options={CHATS} value={source} onChange={setSource} />
       <div>
@@ -325,7 +326,9 @@ function FromChat() {
           }}
           placeholder="Paste or type the number" className="input-field"
           aria-describedby={source === 'whatsapp' ? undefined : 'chat-phone-help'}
+          {...phoneProblem(error, 'chat-phone')}
         />
+        {error === PHONE_ERROR && <FieldError id="chat-phone-error">{error}</FieldError>}
         {source !== 'whatsapp' && (
           <p id="chat-phone-help" className="mt-2 text-base text-slate-700">{formatSource(source)} does not show numbers. Ask for it in the chat.</p>
         )}

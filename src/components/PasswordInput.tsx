@@ -1,14 +1,16 @@
 import { useState } from 'react';
 import { Check, Eye, EyeOff } from 'lucide-react';
+import { FieldError } from '@/components/ui';
 import { passwordRules } from '@/lib/password';
 
 /** A password box with a show button and, for a new password, its rules. */
-export function PasswordInput({ id, label, value, onChange, isNew = false }: {
+export function PasswordInput({ id, label, value, onChange, isNew = false, error }: {
   id: string;
   label: string;
   value: string;
   onChange: (value: string) => void;
   isNew?: boolean;
+  error?: string | null;
 }) {
   const [shown, setShown] = useState(false);
   const Icon = shown ? EyeOff : Eye;
@@ -19,7 +21,8 @@ export function PasswordInput({ id, label, value, onChange, isNew = false }: {
         <input
           id={id} type={shown ? 'text' : 'password'} required maxLength={200}
           autoComplete={isNew ? 'new-password' : 'current-password'} autoCapitalize="none" spellCheck={false}
-          aria-describedby={isNew ? `${id}-rules` : undefined}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={[error && `${id}-error`, isNew && `${id}-rules`].filter(Boolean).join(' ') || undefined}
           value={value} onChange={(e) => onChange(e.target.value)} className="input-field pr-12"
         />
         <button
@@ -29,6 +32,7 @@ export function PasswordInput({ id, label, value, onChange, isNew = false }: {
           <Icon className="w-5 h-5" aria-hidden="true" />
         </button>
       </div>
+      {error && <FieldError id={`${id}-error`}>{error}</FieldError>}
       {isNew && (
         <ul id={`${id}-rules`} className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-base">
           {passwordRules(value).map(({ text, met }) => (

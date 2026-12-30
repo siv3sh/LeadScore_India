@@ -1,18 +1,21 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider } from '@/contexts/AuthContext';
 import AppLayout from '@/components/AppLayout';
 import DocumentSeo from '@/components/DocumentSeo';
 import { Spinner } from '@/components/ui';
+import { askEarly } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import LandingPage from '@/pages/LandingPage';
 import TodayPage from '@/pages/TodayPage';
 
 const AuthPage = lazy(() => import('@/pages/AuthPage'));
 const ResetPasswordPage = lazy(() => import('@/pages/ResetPasswordPage'));
-const PeoplePage = lazy(() => import('@/pages/PeoplePage'));
+const loadPeople = () => import('@/pages/PeoplePage');
+const loadResults = () => import('@/pages/ResultsPage');
+const PeoplePage = lazy(loadPeople);
 const ImportPage = lazy(() => import('@/pages/ImportPage'));
-const ResultsPage = lazy(() => import('@/pages/ResultsPage'));
+const ResultsPage = lazy(loadResults);
 const SettingsPage = lazy(() => import('@/pages/SettingsPage'));
 const StopEmailsPage = lazy(() => import('@/pages/StopEmailsPage'));
 const ConfirmEmailPage = lazy(() => import('@/pages/ConfirmEmailPage'));
@@ -56,8 +59,28 @@ function Elsewhere() {
   return <Navigate to={from} replace />;
 }
 
+/** What the opening page will ask for first, fetched while the account is still being checked. */
+function startOpeningPage() {
+  const { pathname, search } = window.location;
+  if (pathname === '/') askEarly('/today?extra=0');
+  if (pathname === '/people') {
+    if (!search) askEarly('/people?filter=all&page=0&q=');
+    void loadPeople().catch(() => undefined);
+  }
+  if (pathname === '/results') {
+    askEarly('/results');
+    void loadResults().catch(() => undefined);
+  }
+}
+
 function Screens() {
   const { account, loading, failed, expired, refresh } = useAuth();
+
+  useEffect(() => {
+    // Loading from the start means someone was signed in here before.
+    if (loading) startOpeningPage();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the app opens
+  }, []);
 
   if (loading) return <Spinner full />;
   if (failed && !account) {

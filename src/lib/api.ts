@@ -44,7 +44,28 @@ async function send<T>(path: string, init: RequestInit): Promise<T> {
   return data as T;
 }
 
+const EARLY_MS = 10_000;
+let early: { path: string; at: number; answer: Promise<unknown> } | null = null;
+
+/** Asks before the page that needs it has loaded. The first api() call for the same path gets this answer. */
+export function askEarly(path: string): void {
+  const answer = send(path, {});
+  // The page that takes it shows the error. Nobody may take it.
+  answer.catch(() => undefined);
+  early = { path, at: Date.now(), answer };
+}
+
+/** So one account's answer is never shown to the next. */
+export function forgetEarly(): void {
+  early = null;
+}
+
 export function api<T = unknown>(path: string, { method = 'GET', body }: Options = {}): Promise<T> {
+  const asked = early;
+  if (method === 'GET' && asked?.path === path) {
+    early = null;
+    if (Date.now() - asked.at < EARLY_MS) return asked.answer as Promise<T>;
+  }
   return send(path, {
     method,
     // Lets an action finish when tapping Call or WhatsApp takes over the screen.

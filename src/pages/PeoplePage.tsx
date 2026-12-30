@@ -4,11 +4,12 @@ import { MessageCircle, Phone, Search } from 'lucide-react';
 import { Select } from '@/components/Select';
 import { DateInput, WhenChoices } from '@/components/Later';
 import { displayName, historyText } from '@/components/PersonCard';
-import { Avatar, Notice, Sheet, Spinner } from '@/components/ui';
+import { Avatar, FieldError, Notice, Placeholder, Sheet } from '@/components/ui';
 import { api, errorText } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { daysUntil, followUpGroup, formatSource, relativeDay, shortDate, telLink, whatsappHref } from '@/lib/display';
 import { suggestedTemplate, whatsappTemplateMessage } from '@/lib/outreach';
+import { PHONE_ERROR, phoneProblem } from '@/lib/phone';
 import type { LeadFilter, LeadView, Outcome } from '@/types';
 
 const FILTERS: { id: LeadFilter; label: string; empty: string }[] = [
@@ -120,7 +121,7 @@ export default function PeoplePage() {
           placeholder="Name, phone or city" aria-label="Search people" className="input-field pl-11"
         />
       </div>
-      <div className="mt-3 flex w-fit max-w-full gap-0.5 overflow-x-auto rounded-full bg-[#E4EAF3] p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="group" aria-label="Show">
+      <div className="mt-3 flex w-fit max-w-full gap-0.5 overflow-x-auto rounded-full bg-line p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="group" aria-label="Show">
         {FILTERS.map(({ id, label }) => (
           <button
             key={id}
@@ -136,7 +137,7 @@ export default function PeoplePage() {
       </div>
 
       {error && <div className="mt-4"><Notice tone="error">{error}</Notice></div>}
-      {!data && !error && <Spinner />}
+      {!data && !error && <LoadingRows />}
       {data && data.people.length === 0 && (
         <p className="py-10 text-slate-700">{search ? `Nobody matches “${search}”.` : filter.empty}</p>
       )}
@@ -189,6 +190,22 @@ export default function PeoplePage() {
         />
       )}
     </>
+  );
+}
+
+function LoadingRows() {
+  return (
+    <div role="status" aria-label="Loading" className="card mt-4 divide-y divide-line">
+      {Array.from({ length: 8 }, (_, i) => (
+        <div key={i} className="flex items-center gap-3 px-4 py-3">
+          <Placeholder className="h-11 w-11 shrink-0 !rounded-full" />
+          <div className="flex h-[50px] flex-1 flex-col justify-center gap-2">
+            <Placeholder className="h-4 w-1/3" />
+            <Placeholder className="h-4 w-2/3" />
+          </div>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -346,9 +363,10 @@ function EditSheet({ lead, onClose, onSaved, onDeleted }: {
         </div>
         <div>
           <label htmlFor="person-phone" className="field-label">Phone</label>
-          <input type="tel" required maxLength={30} {...field('phone')} />
+          <input type="tel" required maxLength={30} {...field('phone')} {...phoneProblem(error, 'person-phone')} />
+          {error === PHONE_ERROR && <FieldError id="person-phone-error">{error}</FieldError>}
         </div>
-        {error && <Notice tone="error">{error}</Notice>}
+        {error && error !== PHONE_ERROR && <Notice tone="error">{error}</Notice>}
         <button disabled={busy} className="btn-primary w-full">Save</button>
       </form>
       <div className="mt-3 text-center">

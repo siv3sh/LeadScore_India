@@ -62,7 +62,7 @@ export function AdminShopsPage() {
           <h1 className="page-title">{shops ? `${all.length} ${all.length === 1 ? 'shop' : 'shops'}, ${paying} paying` : 'Shops'}</h1>
         </div>
       </Morning>
-      <div className="relative -mt-5 mx-auto max-w-4xl px-3 sm:px-6">
+      <div className="relative -mt-5 mx-auto max-w-4xl px-4 sm:px-6">
         <div className="card p-4 sm:p-5">
           <div className="relative">
             <Search className="absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-500" aria-hidden="true" />
@@ -76,7 +76,7 @@ export function AdminShopsPage() {
               return (
                 <button
                   key={id} onClick={() => setGroup(id)} aria-pressed={group === id}
-                  className={`min-h-11 rounded-full px-4 text-base font-semibold ${group === id ? 'bg-ink text-white' : 'bg-[#E9EEF6] hover:bg-[#DCE4F0]'}`}
+                  className={`min-h-11 rounded-full px-4 text-base font-semibold ${group === id ? 'bg-ink text-white' : 'bg-soft hover:bg-soft-dark'}`}
                 >
                   {label} {shops && <span className="font-normal">{count}</span>}
                 </button>
@@ -149,7 +149,7 @@ export function AdminPaymentsPage() {
                   <div className="min-w-0">
                     <p className="font-semibold break-words">{payment.shop}</p>
                     {payment.email && <p className="text-base text-slate-700 break-all">{payment.email}</p>}
-                    <p className="text-base text-slate-700 break-all">Payment ID {payment.id}</p>
+                    <p className="text-base text-slate-700 break-all">Payment ID <span className="code">{payment.id}</span></p>
                   </div>
                   <div className="shrink-0 text-right">
                     <p className="text-xl font-bold">{formatINR(payment.amount)}</p>

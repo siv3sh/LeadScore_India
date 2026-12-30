@@ -59,7 +59,7 @@ export default function ResultsPage() {
                       {bought.toLocaleString('en-IN')} of {total.toLocaleString('en-IN')} bought
                     </span>
                   </div>
-                  <div className="mt-1 h-3 rounded-full bg-[#E4EAF3]" aria-hidden="true">
+                  <div className="mt-1 h-3 rounded-full bg-line" aria-hidden="true">
                     <div className="h-full rounded-full bg-blue-600" style={{ width: `${(rate / bestRate) * 100}%` }} />
                   </div>
                   {junk > 0 && <p className="text-base text-slate-700">{junk.toLocaleString('en-IN')} fake or wrong {junk === 1 ? 'number' : 'numbers'}.</p>}

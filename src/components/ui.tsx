@@ -9,6 +9,16 @@ export function Spinner({ full = false }: { full?: boolean }) {
   );
 }
 
+/** A grey shape standing in for something still loading. */
+export function Placeholder({ className }: { className: string }) {
+  return <div className={`rounded-xl bg-soft motion-safe:animate-pulse ${className}`} aria-hidden="true" />;
+}
+
+/** What is wrong with one field, shown under it. The field points here with aria-describedby. */
+export function FieldError({ id, children }: { id: string; children: ReactNode }) {
+  return <p id={id} role="alert" className="mt-1.5 font-medium text-red-700">{children}</p>;
+}
+
 export function Notice({ tone, children }: { tone: 'error' | 'info' | 'success'; children: ReactNode }) {
   const colours = {
     error: 'bg-red-50 border-red-300 text-red-800',

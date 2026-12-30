@@ -35,6 +35,7 @@ export default function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
     if (google === 'paused') return `This account is paused. Email ${COMPANY.supportEmail} for help.`;
     return google ? 'Google sign-in did not finish. Please try again.' : null;
   });
+  const [passwordError, setPasswordError] = useState<string | null>(null);
   const [params] = useSearchParams();
   const invite = params.get('invite') ?? '';
   const [google, setGoogle] = useState(false);
@@ -58,7 +59,8 @@ export default function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     const problem = mode === 'signup' ? passwordProblem(form.password, form.email) : null;
-    if (problem) return setError(problem);
+    setPasswordError(problem);
+    if (problem) return;
     setBusy(true);
     setError(null);
     try {
@@ -135,7 +137,7 @@ export default function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
         </div>
         {!forgot && (
           <PasswordInput
-            id="password" label="Password" isNew={mode === 'signup'}
+            id="password" label="Password" isNew={mode === 'signup'} error={passwordError}
             value={form.password} onChange={(password) => setForm({ ...form, password })}
           />
         )}
