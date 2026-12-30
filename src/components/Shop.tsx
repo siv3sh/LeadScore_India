@@ -118,7 +118,7 @@ interface MorningProps {
 export function Morning({ name, done = 0, goal = 0, children, className = '', shopClass = 'inset-x-3 h-[150px]', evening = false }: MorningProps) {
   return (
     <div className={`relative isolate overflow-hidden text-white ${
-      evening ? 'bg-[linear-gradient(#141B45,#3B2F73_45%,#A34E7C_70%,#F08C5A_86%,#FFD08A)]' : 'bg-[linear-gradient(#16306F,#2856BE_45%,#5F95EA_70%,#BFDBFB_86%,#FFE9C4)]'
+      evening ? 'bg-[linear-gradient(#141B45,#3B2F73_45%,#A34E7C_70%,#F08C5A_86%,#FFD08A)]' : 'bg-[linear-gradient(#16306F,#2856BE_64%,#5F95EA_76%,#BFDBFB_88%,#FFE9C4)]'
     } ${className}`}>
       <div className="absolute inset-0 -z-10" aria-hidden="true">
         <div className="absolute inset-x-0 bottom-6 h-full"><Skyline /></div>
@@ -154,7 +154,7 @@ export function ShopPage({ name = 'Your shop', top, lang, children, below }: {
 /** Progress in words, next to the picture. */
 export function DoneCount({ done, goal }: { done: number; goal: number }) {
   return (
-    <p className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1 text-base font-semibold">
+    <p className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-base font-semibold">
       {done > 0 && <Check className="h-4 w-4" strokeWidth={3} aria-hidden="true" />}
       {done} of {goal} done
     </p>

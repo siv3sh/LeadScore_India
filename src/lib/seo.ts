@@ -1,4 +1,4 @@
-import { COMPANY } from '@/lib/company';
+import { COMPANY } from './company';
 
 /** Primary public URL. */
 export const SITE_URL = 'https://leadscore.nuential.com';
@@ -8,7 +8,7 @@ export const DEFAULT_TITLE =
 export const DEFAULT_DESCRIPTION =
   'Add the enquiries in your Excel or Google Sheet and get today’s WhatsApp and call list, with follow-ups remembered. For small businesses in India.';
 
-const ROUTE_SEO: Record<
+export const ROUTE_SEO: Record<
   string,
   { title: string; description: string; robots?: string }
 > = {

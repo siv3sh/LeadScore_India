@@ -19,6 +19,10 @@ async function razorpay(path: string, body?: unknown): Promise<Record<string, un
       'Content-Type': 'application/json',
     },
     body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(15_000),
+  }).catch((err) => {
+    console.error('Razorpay did not answer', path.split('/')[0], String(err));
+    throw new UserError('Razorpay could not be reached. Please try again.', 502);
   });
   if (!response.ok) {
     console.error('Razorpay request failed', path.split('/')[0], response.status, await response.text());

@@ -4,7 +4,7 @@ import { AddChoices } from '@/components/AddChoices';
 import { OutcomeCard, PersonCard, displayName, historyText } from '@/components/PersonCard';
 import { ReminderOffer } from '@/components/Reminder';
 import { DoneCount, Morning } from '@/components/Shop';
-import { Avatar, Notice, Spinner } from '@/components/ui';
+import { Avatar, Notice, Placeholder } from '@/components/ui';
 import { api, ApiError, errorText } from '@/lib/api';
 import { relativeDay, shortDate } from '@/lib/display';
 import { useAuth } from '@/lib/auth';
@@ -94,7 +94,7 @@ export default function TodayPage() {
   }, [undo]);
 
   if (!account) return null;
-  if (!view) return error ? <div className="p-4 sm:p-8"><LoadError message={error} onRetry={() => void load(extra)} /></div> : <Spinner />;
+  if (!view) return error ? <div className="p-4 sm:p-8"><LoadError message={error} onRetry={() => void load(extra)} /></div> : <Loading name={account.businessName} />;
 
   const [next, ...rest] = view.people;
 
@@ -196,7 +196,7 @@ export default function TodayPage() {
         </Morning>
       </header>
 
-      <div className="relative -mt-5 px-3 sm:px-8 lg:grid lg:max-w-6xl lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-7">
+      <div className="relative -mt-5 px-4 sm:px-8 lg:grid lg:max-w-6xl lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-7">
       <div className="space-y-4">
         {error && <Notice tone="error">{error}</Notice>}
         <AdsProblem text={view.adsProblem} />
@@ -244,7 +244,8 @@ export default function TodayPage() {
                 <button
                   onClick={() => {
                     bringForward(lead);
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+                    window.scrollTo({ top: 0, behavior: still ? 'auto' : 'smooth' });
                   }}
                   className="flex w-full items-center gap-3 px-4 py-3 text-left hover:text-blue-700"
                 >
@@ -264,7 +265,7 @@ export default function TodayPage() {
       {undo && (
         <div
           role="status"
-          className="fixed inset-x-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] md:bottom-6 md:left-auto md:right-6 md:w-96 z-30 flex items-center justify-between gap-4 rounded-2xl bg-ink text-white pl-4 pr-1 py-1 shadow-xl"
+          className="fixed inset-x-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] md:bottom-6 md:left-auto md:right-6 md:w-96 z-30 flex items-center justify-between gap-4 rounded-2xl bg-ink text-white pl-4 pr-1 py-1 shadow-float"
         >
           <span>{undo.text}</span>
           <button onClick={() => void undoLast(undo)} className="min-h-11 px-3 font-semibold underline underline-offset-4">
@@ -273,6 +274,28 @@ export default function TodayPage() {
         </div>
       )}
     </>
+  );
+}
+
+/** The page's own shape while the list loads, so nothing jumps when it arrives. */
+function Loading({ name }: { name: string }) {
+  return (
+    <div role="status" aria-label="Loading">
+      <Morning name={name} className="h-60 sm:h-72" shopClass="inset-x-3 h-[150px] sm:h-[200px] sm:right-8" />
+      <div className="relative -mt-5 px-4 sm:px-8 lg:max-w-6xl lg:pr-[23.75rem]">
+        <div className="card p-5 sm:p-6">
+          <div className="flex items-center gap-3.5">
+            <Placeholder className="h-14 w-14 !rounded-full" />
+            <div className="flex-1 space-y-2">
+              <Placeholder className="h-7 w-1/2" />
+              <Placeholder className="h-4 w-3/4" />
+            </div>
+          </div>
+          <Placeholder className="mt-5 h-24" />
+          <Placeholder className="mt-6 h-14 !rounded-full" />
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -345,7 +368,7 @@ function FirstRun({ name, adsProblem, onSample }: { name: string; adsProblem: st
       <Morning name={name} className="h-60 sm:h-72" shopClass="inset-x-3 h-[150px] sm:h-[200px] sm:right-8">
         <h1 className="page-title max-w-[13ch] px-4 pt-5 sm:max-w-[16ch] sm:px-8 sm:pt-8">Where are your enquiries now?</h1>
       </Morning>
-      <div className="relative -mt-5 px-3 sm:px-8 max-w-3xl">
+      <div className="relative -mt-5 px-4 sm:px-8 max-w-3xl">
       {error && <div className="mb-4"><Notice tone="error">{error}</Notice></div>}
       {adsProblem && <div className="mb-4"><AdsProblem text={adsProblem} /></div>}
       <AddChoices />

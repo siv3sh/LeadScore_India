@@ -4,6 +4,36 @@
 @import '@fontsource-variable/anek-malayalam';
 @import '@fontsource-variable/anek-devanagari';
 
+/* Only the rupee sign, cut from Anek Latin. Its usual file is 36 KB of letters
+   that prices never need. */
+@font-face {
+  font-family: 'Anek Rupee';
+  font-display: swap;
+  font-weight: 100 800;
+  src: url(./fonts/anek-rupee.woff2) format('woff2');
+  unicode-range: U+20B9;
+}
+
+/* The phone's own font at Anek's size, so nothing moves when Anek arrives. */
+@font-face {
+  font-family: 'Anek Fallback';
+  font-weight: 100 599;
+  src: local('Arial'), local('Roboto'), local('Liberation Sans');
+  size-adjust: 93.5%;
+  ascent-override: 96.2%;
+  descent-override: 21.4%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'Anek Fallback';
+  font-weight: 600 800;
+  src: local('Arial Bold'), local('Roboto Bold'), local('Liberation Sans Bold');
+  size-adjust: 92.1%;
+  ascent-override: 97.8%;
+  descent-override: 21.7%;
+  line-gap-override: 0%;
+}
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -26,7 +56,7 @@
   .btn-primary,
   .btn-secondary,
   .btn-chat {
-    @apply inline-flex items-center justify-center gap-2 min-h-11 px-5 rounded-full font-semibold transition active:scale-[.98] disabled:opacity-50 disabled:cursor-not-allowed;
+    @apply inline-flex items-center justify-center gap-2 min-h-11 px-4 sm:px-5 rounded-full font-semibold transition active:scale-[.98] motion-reduce:transition-none motion-reduce:active:scale-100 [&>svg]:shrink-0 disabled:opacity-50 disabled:cursor-not-allowed;
   }
 
   .btn-primary {
@@ -34,7 +64,7 @@
   }
 
   .btn-secondary {
-    @apply bg-[#E9EEF6] text-ink hover:bg-[#DCE4F0];
+    @apply bg-soft text-ink hover:bg-soft-dark;
   }
 
   .btn-chat {
@@ -55,6 +85,17 @@
 
   .card {
     @apply bg-white rounded-2xl shadow-card;
+  }
+
+  /* The opening quote mark sits outside, so the first letter meets the edge. */
+  .hang-quote {
+    text-indent: -0.42em;
+  }
+
+  /* Anek has no slashed zero, so ids use the phone's code font. */
+  .code {
+    @apply font-mono;
+    font-variant-numeric: slashed-zero;
   }
 
   .page-title {

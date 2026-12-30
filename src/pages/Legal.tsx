@@ -41,11 +41,11 @@ function LegalPage({ title, children }: { title: string; children: ReactNode }) 
         {/* Publishing a placeholder address is worse than looking unfinished,
             so this stays visible until the real details are filled in. */}
         {hasUnconfirmedDetails() && (
-          <div className="mt-5 flex items-start gap-2 text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-4 py-3">
+          <div className="mt-5 flex items-start gap-2 text-base text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-4 py-3">
             <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
             <span>
               This page is not finished: the business details in{' '}
-              <code className="text-xs">src/lib/company.ts</code> still need to be filled in.
+              <code className="code">src/lib/company.ts</code> still need to be filled in.
             </span>
           </div>
         )}
@@ -157,7 +157,7 @@ export function TermsPage() {
         <p>
           You can stop using the service and delete your account at any time. Deleting your account
           removes your uploaded leads from our database. See the{' '}
-          <Link to="/refunds" className="text-blue-700 hover:underline">
+          <Link to="/refunds" className="link">
             refunds and cancellation policy
           </Link>{' '}
           for what happens to a plan you have paid for.
@@ -370,7 +370,7 @@ export function ContactPage() {
             <row.icon className="w-4 h-4 text-slate-400 mt-0.5 shrink-0" />
             <div className="min-w-0">
               <p className="text-base text-slate-700">{row.label}</p>
-              <p className="text-sm text-slate-800 break-words">{row.value}</p>
+              <p className="text-base text-slate-800 break-words">{row.value}</p>
             </div>
           </div>
         ))}

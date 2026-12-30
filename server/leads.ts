@@ -1,5 +1,5 @@
 import { MongoServerError, ObjectId, type AnyBulkWriteOperation, type Filter } from 'mongodb';
-import { cleanPhone } from '../src/lib/phone.js';
+import { cleanPhone, PHONE_ERROR } from '../src/lib/phone.js';
 import {
   mapRowsToLeadsWithHeaders,
   normalizeSource,
@@ -327,7 +327,7 @@ export async function addLead(
 ): Promise<LeadView> {
   const key = phoneKey(input.phone);
   const phone = cleanPhone(input.phone);
-  if (!key) throw new UserError('Enter a 10-digit phone number.');
+  if (!key) throw new UserError(PHONE_ERROR);
   await ensureIndexes();
   const collection = await leads();
   const existing = await collection.findOne({ userId: user._id, phoneKey: key });
@@ -377,7 +377,7 @@ export async function addEnquiry(
   input: { name: string; phone: string; note: string; source: string }
 ): Promise<boolean> {
   const key = phoneKey(input.phone);
-  if (!key) throw new UserError('Enter a 10-digit phone number.');
+  if (!key) throw new UserError(PHONE_ERROR);
   const collection = await leads();
   const now = new Date();
   const existing = await collection.findOne({ userId: user._id, phoneKey: key });
@@ -632,7 +632,7 @@ export async function editLead(
   const lead = await findLead(user, id);
   // Sample people have numbers that would not pass as real ones.
   const key = changes.phone === lead.phone ? lead.phoneKey : phoneKey(changes.phone);
-  if (!key) throw new UserError('Enter a 10-digit phone number.');
+  if (!key) throw new UserError(PHONE_ERROR);
   const collection = await leads();
   if (key !== lead.phoneKey && (await collection.findOne({ userId: user._id, phoneKey: key }))) {
     throw new UserError('Someone else on your list has that number.', 409);

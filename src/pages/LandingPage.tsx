@@ -127,7 +127,7 @@ function CostExample() {
               <span className="text-lg font-semibold">{label}</span>
               <span className="text-2xl font-bold">{formatINR(paid / bought)}</span>
             </div>
-            <div className="mt-1.5 h-3 rounded-full bg-[#E4EAF3]" aria-hidden="true">
+            <div className="mt-1.5 h-3 rounded-full bg-line" aria-hidden="true">
               <div className="h-full rounded-full bg-blue-600" style={{ width: `${(paid / bought / most) * 100}%` }} />
             </div>
             <p className="mt-1.5 text-slate-700">{formatINR(paid)} paid, {bought} of {total} bought</p>
@@ -177,11 +177,11 @@ export default function LandingPage() {
         className="h-[22rem] sm:h-[30rem] lg:h-[42rem]"
         shopClass="inset-x-3 h-[122px] sm:h-[200px] lg:left-0 lg:right-auto lg:w-[max(34rem,50vw)] lg:h-[250px]"
       >
-        <header className="max-w-6xl mx-auto px-5 h-16 flex items-center justify-between gap-4 [&_:focus-visible]:outline-white">
+        <header className="max-w-6xl mx-auto px-5 h-16 flex items-center justify-between gap-2 sm:gap-4 [&_:focus-visible]:outline-white">
           <BrandLogo size={32} variant="onDark" />
           <nav aria-label="Main" className="flex items-center gap-1 font-semibold">
-            <a href="#pricing" className="inline-flex min-h-11 items-center rounded-full px-3 hover:bg-white/15">Pricing</a>
-            <Link to="/login" className="inline-flex min-h-11 items-center rounded-full bg-white/15 px-4 hover:bg-white/25">Sign in</Link>
+            <a href="#pricing" className="inline-flex min-h-11 items-center rounded-full px-2 sm:px-3 hover:bg-white/15">Pricing</a>
+            <Link to="/login" className="inline-flex min-h-11 items-center whitespace-nowrap rounded-full bg-white/15 px-3 sm:px-4 hover:bg-white/25">Sign in</Link>
           </nav>
         </header>
         <div className="max-w-6xl mx-auto px-5 pt-2 lg:pt-10">
@@ -227,7 +227,7 @@ export default function LandingPage() {
           <div className="max-w-6xl mx-auto px-5 py-14 lg:py-24 grid gap-14 lg:gap-24">
             <div className="grid items-center gap-6 lg:grid-cols-2 lg:gap-16">
               <div>
-                <h2 className="text-3xl sm:text-5xl font-bold tracking-tight text-balance">“Call me after two months”</h2>
+                <h2 className="text-3xl sm:text-5xl font-bold tracking-tight text-balance hang-quote">“Call me after two months”</h2>
                 <p className="mt-3 max-w-[38ch] text-lg sm:text-xl">Pick the day. They are on your list that morning, with your note.</p>
               </div>
               <TryLater />

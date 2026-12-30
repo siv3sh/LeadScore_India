@@ -194,12 +194,15 @@ export function Password() {
   const { account, setAccount } = useAuth();
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
+  const [passwordError, setPasswordError] = useState<string | null>(null);
   const [state, setState] = useState<{ tone: 'error' | 'success'; text: string } | null>(null);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
     const problem = passwordProblem(next, account?.email);
-    if (problem) return setState({ tone: 'error', text: problem });
+    setPasswordError(problem);
+    setState(null);
+    if (problem) return;
     try {
       setAccount(await api<Account>('/me/password', { method: 'POST', body: { current, next } }));
       setCurrent('');
@@ -214,7 +217,7 @@ export function Password() {
     <form onSubmit={save} className="space-y-4">
       <div className="grid sm:grid-cols-2 gap-4">
         <PasswordInput id="pw-current" label="Current password" value={current} onChange={setCurrent} />
-        <PasswordInput id="pw-next" label="New password" isNew value={next} onChange={setNext} />
+        <PasswordInput id="pw-next" label="New password" isNew error={passwordError} value={next} onChange={setNext} />
       </div>
       {state && <Notice tone={state.tone}>{state.text}</Notice>}
       <button className="btn-secondary">Change password</button>

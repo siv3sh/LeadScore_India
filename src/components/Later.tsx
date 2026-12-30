@@ -21,7 +21,7 @@ export function WhenChoices({ chosen, onPick }: { chosen?: number; onPick: (days
         return (
           <button
             key={label} type="button" onClick={() => onPick(days)} aria-pressed={chosen === undefined ? undefined : chosen === days}
-            className={`${chosen === days ? 'btn-primary' : 'btn-secondary'} min-h-16 flex-col !gap-0 !rounded-2xl`}
+            className={`${chosen === days ? 'btn-primary' : 'btn-secondary'} min-h-16 flex-col !gap-0 !rounded-2xl !px-2`}
           >
             {label}
             <span className="text-base font-normal">{shortDate(date)}</span>

@@ -1,3 +1,10 @@
+/** Sent by the server and matched by the forms, which show it next to the phone box. */
+export const PHONE_ERROR = 'Enter a 10-digit phone number.';
+
+/** For the phone box: marks it wrong and points to the message under it. */
+export const phoneProblem = (error: string | null, id: string) =>
+  error === PHONE_ERROR ? { 'aria-invalid': true, 'aria-describedby': `${id}-error` } : {};
+
 const SCIENTIFIC = /^(\d(?:\.\d+)?)e\+?(\d{1,2})$/i;
 
 /** True for 9.85E+09, where the program that saved the file dropped digits. */

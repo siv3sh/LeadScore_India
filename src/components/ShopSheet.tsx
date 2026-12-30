@@ -168,7 +168,7 @@ function PlanForm({ shop, busy, error, back, onSave }: {
             return (
               <button
                 key={days} type="button" aria-pressed={value === date} onClick={() => setDate(value)}
-                className={`min-h-12 rounded-xl px-2 font-semibold ${value === date ? 'bg-blue-600 text-white' : 'bg-[#E9EEF6] hover:bg-[#DCE4F0]'}`}
+                className={`min-h-12 rounded-xl px-2 font-semibold ${value === date ? 'bg-blue-600 text-white' : 'bg-soft hover:bg-soft-dark'}`}
               >
                 {label}
               </button>
