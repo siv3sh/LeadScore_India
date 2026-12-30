@@ -114,7 +114,8 @@ export interface SignInOptions {
 export interface MetaView {
   /** False until the app's Meta keys are set. */
   available: boolean;
-  pages: { id: string; name: string; error: string | null; lastLeadAt: string | null }[];
+  /** `forms` is how many lead forms are in use, or null if Facebook has not said. */
+  pages: { id: string; name: string; error: string | null; forms: number | null; lastLeadAt: string | null }[];
 }
 
 export interface AdminAction {

@@ -8,8 +8,8 @@ import { announceEnquiry } from './mail.js';
 
 const VERSION = 'v27.0';
 const GRAPH = `https://graph.facebook.com/${VERSION}`;
-/** What Meta's lead webhook guide asks for. */
-const SCOPES = 'leads_retrieval,pages_manage_metadata,pages_show_list,pages_read_engagement';
+/** What Meta's lead webhook guide asks for, and pages_manage_ads to see the Page's lead forms. */
+const SCOPES = 'leads_retrieval,pages_manage_metadata,pages_show_list,pages_read_engagement,pages_manage_ads';
 const DAY_MS = 86400000;
 
 function keys(): { id: string; secret: string } | null {
@@ -118,6 +118,21 @@ async function sharedPages(userToken: string): Promise<{ pages: FacebookPage[]; 
   return { pages: found.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : [])), missing, facebookUserId };
 }
 
+/** How many lead forms can be used in ads now, or null if Facebook would not say. Never stops a Page from connecting. */
+async function countForms(pageId: string, readToken: () => string): Promise<number | null> {
+  try {
+    const { data, paging } = await graph<{ data: { status?: string }[]; paging?: { next?: string } }>(
+      `${pageId}/leadgen_forms`, { fields: 'id,status', limit: '100', access_token: readToken() }
+    );
+    const active = data.filter(({ status }) => status === 'ACTIVE').length;
+    // None on this page of results, but there are more to look through.
+    return active === 0 && paging?.next ? null : active;
+  } catch (err) {
+    console.error('Lead forms not read:', String(err));
+    return null;
+  }
+}
+
 export type ConnectResult = 'connected' | 'none' | 'permissions' | 'refused';
 
 /** Connects every Page the person ticked in Facebook's own window. */
@@ -136,6 +151,7 @@ export async function connectPages(user: UserDoc, code: string, redirectUri: str
     usable.map(async (page) => {
       const token = page.access_token!;
       await graph(`${page.id}/subscribed_apps`, { subscribed_fields: 'leadgen', access_token: token }, 'POST');
+      const forms = await countForms(page.id, () => token);
       // Facebook has just confirmed they run this Page, so it moves here from any earlier account.
       const collection = await metaPages();
       const before = await collection.findOne({ _id: page.id, userId: user._id });
@@ -143,7 +159,7 @@ export async function connectPages(user: UserDoc, code: string, redirectUri: str
         { _id: page.id },
         {
           $set: {
-            userId: user._id, name: page.name.slice(0, 120), token: lock(token, secret),
+            userId: user._id, name: page.name.slice(0, 120), token: lock(token, secret), forms,
             facebookUserId, connectedAt: new Date(), error: null, lastLeadAt: before?.lastLeadAt ?? null,
           },
         },
@@ -162,8 +178,22 @@ export async function getMeta(user: UserDoc): Promise<MetaView> {
   const pages = await (await metaPages()).find({ userId: user._id }).sort({ name: 1 }).toArray();
   return {
     available: metaReady(),
-    pages: pages.map(({ _id, name, error, lastLeadAt }) => ({ id: _id, name, error, lastLeadAt: lastLeadAt?.toISOString() ?? null })),
+    pages: pages.map(({ _id, name, error, forms, lastLeadAt }) => ({
+      id: _id, name, error, forms: forms ?? null, lastLeadAt: lastLeadAt?.toISOString() ?? null,
+    })),
   };
+}
+
+/** Looks again when no lead form was found, so the warning goes once the owner has made one. */
+export async function recheckForms(userId: ObjectId): Promise<void> {
+  const secret = keys()?.secret;
+  if (!secret) return;
+  const collection = await metaPages();
+  const pages = await collection.find({ userId, error: null, forms: { $not: { $gt: 0 } } }).toArray();
+  await Promise.all(pages.map(async ({ _id, token }) => {
+    const forms = await countForms(_id, () => unlock(token, secret));
+    if (forms !== null) await collection.updateOne({ _id, token }, { $set: { forms } });
+  }));
 }
 
 export async function disconnectPages(userId: ObjectId): Promise<void> {
@@ -199,10 +229,11 @@ export async function checkPages(): Promise<void> {
   for (let i = 0; i < due.length; i += CHECKS_AT_ONCE) {
     await Promise.all(due.slice(i, i + CHECKS_AT_ONCE).map(async (page) => {
       const works = await stillConnected(page, app);
+      const forms = works ? await countForms(page._id, () => unlock(page.token, app.secret)) : null;
       await collection.updateOne(
         // Left alone if they connected again in the meantime.
         { _id: page._id, token: page.token },
-        { $set: { checkedAt: new Date(), ...(!works && { error: 'Facebook stopped sending leads from this Page. Connect again to get them.' }) } }
+        { $set: { checkedAt: new Date(), ...(forms !== null && { forms }), ...(!works && { error: 'Facebook stopped sending leads from this Page. Connect again to get them.' }) } }
       );
     }));
   }

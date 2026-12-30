@@ -49,8 +49,14 @@ export function MetaAds() {
         <div key={page.id}>
           <p>
             <span className="font-medium">{page.name}</span>{page.error ? '.' : ' is connected.'}{' '}
+            {!page.error && page.forms ? `${page.forms} lead ${page.forms === 1 ? 'form' : 'forms'} found. ` : ''}
             {page.lastLeadAt ? `Last lead ${relativeDay(page.lastLeadAt)}.` : 'No leads yet.'}
           </p>
+          {!page.error && page.forms === 0 && (
+            <div className="mt-2">
+              <Notice tone="error">This Page has no lead form in use, so no leads will arrive. Create one in Meta Ads Manager when you make your ad.</Notice>
+            </div>
+          )}
           {page.error && <div className="mt-2"><Notice tone="error">{page.error}</Notice></div>}
         </div>
       ))}

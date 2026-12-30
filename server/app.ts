@@ -495,7 +495,10 @@ const META_STATE = 'leadscore_meta_state';
 
 const META_RETURN = '/api/meta/callback';
 
-app.get('/meta', async (c) => c.json(await meta.getMeta(c.var.user)));
+app.get('/meta', async (c) => {
+  await meta.recheckForms(c.var.user._id);
+  return c.json(await meta.getMeta(c.var.user));
+});
 app.delete('/meta', async (c) => {
   await meta.disconnectPages(c.var.user._id);
   return c.json(await meta.getMeta(c.var.user));

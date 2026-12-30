@@ -844,10 +844,11 @@ describe.skipIf(!uri)('API', () => {
   describe('Meta ads', () => {
     const secret = 'meta-secret';
     const asha = { id: '55', name: 'Asha Sofas', access_token: 'page-token' };
-    const allowed = ['leads_retrieval', 'pages_manage_metadata', 'pages_show_list', 'pages_read_engagement'];
+    const allowed = ['leads_retrieval', 'pages_manage_metadata', 'pages_show_list', 'pages_read_engagement', 'pages_manage_ads'];
     let lead: () => Response;
     let subscribe: () => Response;
     let subscribed: () => Response;
+    let forms: () => Response;
     let listed: object[];
     let granted: { user_id?: string; scopes: string[]; granular_scopes?: object[] };
     let calls: string[];
@@ -858,6 +859,7 @@ describe.skipIf(!uri)('API', () => {
       granted = { user_id: '700', scopes: allowed };
       subscribe = () => Response.json({ success: true });
       subscribed = () => Response.json({ data: [{ id: '1' }] });
+      forms = () => Response.json({ data: [{ id: '8', status: 'ACTIVE' }, { id: '9', status: 'ARCHIVED' }] });
       lead = () => Response.json({
         platform: 'ig',
         field_data: [
@@ -873,6 +875,7 @@ describe.skipIf(!uri)('API', () => {
         if (pathname.endsWith('/me/accounts')) return Response.json({ data: listed });
         if (pathname.endsWith('/debug_token')) return Response.json({ data: granted });
         if (pathname.endsWith('/subscribed_apps')) return init?.method === 'GET' ? subscribed() : subscribe();
+        if (pathname.endsWith('/55/leadgen_forms')) return forms();
         if (pathname.endsWith('/55')) return Response.json(asha);
         if (pathname.endsWith('/act99')) return Response.json({ error: { message: 'Not a Page' } }, { status: 400 });
         return lead();
@@ -924,6 +927,46 @@ describe.skipIf(!uri)('API', () => {
       granted = { scopes: allowed, granular_scopes: [{ scope: 'pages_show_list', target_ids: ['55'] }, { scope: 'leads_retrieval', target_ids: ['act99', '55'] }] };
       await connected(call);
       expect(await page(call)).toMatchObject({ id: '55', name: 'Asha Sofas' });
+    });
+    it('says how many lead forms the Page has, and looks again when there are none', async () => {
+      const call = await signedUp();
+      forms = () => Response.json({ data: [{ id: '9', status: 'ARCHIVED' }] });
+      await connected(call);
+      expect((await page(call)).forms).toBe(0);
+      forms = () => Response.json({ data: [{ id: '8', status: 'ACTIVE' }, { id: '9', status: 'ARCHIVED' }] });
+      expect((await page(call)).forms).toBe(1);
+      const looks = () => calls.filter((made) => made.endsWith('/leadgen_forms')).length;
+      const before = looks();
+      expect((await page(call)).forms).toBe(1);
+      await today(call);
+      expect(looks()).toBe(before);
+    });
+    it('still connects, and warns of nothing, when Facebook will not show the forms', async () => {
+      const call = await signedUp();
+      forms = () => Response.json({ error: { message: 'Requires pages_manage_ads', code: 200 } }, { status: 403 });
+      await connected(call);
+      expect(await page(call)).toMatchObject({ forms: null, error: null });
+      forms = () => Response.json({ data: [{ id: '9', status: 'ARCHIVED' }], paging: { next: 'https://more' } });
+      expect((await page(call)).forms).toBeNull();
+    });
+    it('still opens Settings and runs the daily check when the app secret has changed', async () => {
+      const call = await signedUp();
+      forms = () => Response.json({ data: [] });
+      await connected(call);
+      process.env.META_APP_SECRET = 'another-secret';
+      expect(await page(call)).toMatchObject({ forms: 0 });
+      expect((await browser()('GET', '/cron/remind')).status).toBe(200);
+    });
+    it('counts the lead forms again each day', async () => {
+      const call = await signedUp();
+      await connected(call);
+      forms = () => Response.json({ data: [] });
+      await browser()('GET', '/cron/remind');
+      expect(await db().collection('metaPages').findOne({})).toMatchObject({ forms: 0, error: null });
+      forms = () => Response.json({ error: { message: 'Busy' } }, { status: 500 });
+      await db().collection('metaPages').updateOne({}, { $set: { forms: 2 }, $unset: { checkedAt: '' } });
+      await browser()('GET', '/cron/remind');
+      expect(await db().collection('metaPages').findOne({})).toMatchObject({ forms: 2, error: null });
     });
     it('says why no Page was connected', async () => {
       const call = await signedUp();

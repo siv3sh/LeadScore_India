@@ -124,6 +124,8 @@ export interface MetaPageDoc {
   facebookUserId?: string;
   connectedAt?: Date;
   checkedAt?: Date;
+  /** Lead forms in use. Missing or null if Facebook has not said. */
+  forms?: number | null;
   error: string | null;
   lastLeadAt: Date | null;
 }
