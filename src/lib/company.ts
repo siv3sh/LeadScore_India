@@ -1,4 +1,4 @@
-import { whatsappHref } from './display';
+import { whatsappHref } from './display.js';
 
 /**
  * Business details shown on the legal pages.
