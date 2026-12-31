@@ -606,6 +606,12 @@ export async function recordOutcome(user: UserDoc, id: ObjectId, outcome: Outcom
   const soldToday = bought && sales.length > 0 && sales[sales.length - 1].at >= startOfToday();
   /** For someone marked as bought by mistake. */
   const withoutLast = sales.slice(0, -1);
+  // The same answer sent twice must not replace what Undo goes back to.
+  const repeated =
+    (outcome.type === 'junk' && lead.status === 'junk') ||
+    (outcome.type === 'not_interested' && lead.status === 'lost') ||
+    (outcome.type === 'bought' && soldToday && lead.saleAmount === outcome.amount);
+  if (repeated) return toView(lead);
   switch (outcome.type) {
     case 'bought': {
       const sale = { at: new Date(), amount: outcome.amount };

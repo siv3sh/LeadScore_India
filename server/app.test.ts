@@ -970,6 +970,16 @@ describe.skipIf(!uri)('API', () => {
     await mark('Real', 'junk');
     expect(await used()).toBe(2);
   });
+  it('can still undo an answer that was sent twice', async () => {
+    const call = await signedUp();
+    await call('POST', '/people', { name: 'Asha', phone: phone(1) });
+    const { id } = (await today(call)).people[0];
+    for (const answer of [{ type: 'junk' }, { type: 'not_interested' }, { type: 'bought', amount: 500 }]) {
+      await call('POST', `/people/${id}/outcome`, answer);
+      await call('POST', `/people/${id}/outcome`, answer);
+      expect((await call<LeadView>('POST', `/people/${id}/undo`, {})).data.state).toBe('ready');
+    }
+  });
   it('closes the form of a paused account', async () => {
     const call = await signedUp();
     const { formCode } = (await call<{ formCode: string }>('PUT', '/form', { on: true })).data;
