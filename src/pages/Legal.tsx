@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, ArrowLeft, Mail, MapPin, Phone } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Mail, MapPin, MessageCircle, Phone } from 'lucide-react';
 import BrandLogo from '@/components/BrandLogo';
-import { COMPANY, LEGAL_LINKS, formattedAddress, hasUnconfirmedDetails } from '@/lib/company';
+import { COMPANY, LEGAL_LINKS, SUPPORT_CHAT_URL, formattedAddress, hasUnconfirmedDetails } from '@/lib/company';
+import { telLink } from '@/lib/display';
 import { INVITED_TRIAL_DAYS, TRIAL_DAYS } from '@/lib/trial';
 import { getPlan, PLANS_FOR_SALE } from '@/types';
 
@@ -410,9 +411,10 @@ export function RefundsPage() {
 
 export function ContactPage() {
   const rows = [
-    { icon: Mail, label: 'Email', value: COMPANY.supportEmail },
-    { icon: Phone, label: 'Phone', value: COMPANY.supportPhone },
-    { icon: MapPin, label: 'Address', value: formattedAddress() },
+    { icon: Mail, label: 'Email', value: COMPANY.supportEmail, href: `mailto:${COMPANY.supportEmail}` },
+    { icon: Phone, label: 'Phone (calls)', value: COMPANY.supportPhone, href: telLink(COMPANY.supportPhone) },
+    { icon: MessageCircle, label: 'WhatsApp', value: COMPANY.supportWhatsApp, href: SUPPORT_CHAT_URL },
+    { icon: MapPin, label: 'Address', value: formattedAddress(), href: null },
   ];
 
   return (
@@ -430,11 +432,18 @@ export function ContactPage() {
             <row.icon className="w-4 h-4 text-slate-400 mt-0.5 shrink-0" />
             <div className="min-w-0">
               <p className="text-base text-slate-700">{row.label}</p>
-              <p className="text-base text-slate-800 break-words">{row.value}</p>
+              <p className="text-base text-slate-800 break-words">
+                {row.href ? <a href={row.href} className="link">{row.value}</a> : row.value}
+              </p>
             </div>
           </div>
         ))}
       </div>
+
+      <a href={SUPPORT_CHAT_URL} target="_blank" rel="noopener noreferrer" className="btn-chat mt-5">
+        <MessageCircle className="h-5 w-5" aria-hidden="true" />
+        Chat on WhatsApp
+      </a>
 
       <Section title="Operated by">
         <p>
