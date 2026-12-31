@@ -133,6 +133,7 @@ export function TermsPage() {
           ))}
         </ul>
         <p>If we change a price or stop selling a plan, a plan you have already paid for stays as it was until it ends.</p>
+        {!COMPANY.gstin && <p>We are not registered for GST, so no GST is added to these prices.</p>}
         <p>
           Nothing renews by itself. If a list would take you past your monthly limit, we add the newest
           enquiries that fit and leave out the rest. You can add those next month or on a larger plan.
