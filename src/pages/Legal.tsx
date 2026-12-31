@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, ArrowLeft, Mail, MapPin, Phone } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Mail, MapPin, MessageCircle, Phone } from 'lucide-react';
 import BrandLogo from '@/components/BrandLogo';
-import { COMPANY, LEGAL_LINKS, formattedAddress, hasUnconfirmedDetails } from '@/lib/company';
+import { COMPANY, LEGAL_LINKS, SUPPORT_WHATSAPP_HREF, formattedAddress, hasUnconfirmedDetails } from '@/lib/company';
 import { getPlan, PLANS_FOR_SALE } from '@/types';
 
 const LAST_UPDATED = '26 December 2026';
@@ -351,6 +351,7 @@ export function RefundsPage() {
 export function ContactPage() {
   const rows = [
     { icon: Mail, label: 'Email', value: COMPANY.supportEmail },
+    { icon: MessageCircle, label: 'WhatsApp', value: COMPANY.supportWhatsApp, href: SUPPORT_WHATSAPP_HREF },
     { icon: Phone, label: 'Phone', value: COMPANY.supportPhone },
     { icon: MapPin, label: 'Address', value: formattedAddress() },
   ];
@@ -370,7 +371,9 @@ export function ContactPage() {
             <row.icon className="w-4 h-4 text-slate-400 mt-0.5 shrink-0" />
             <div className="min-w-0">
               <p className="text-base text-slate-700">{row.label}</p>
-              <p className="text-sm text-slate-800 break-words">{row.value}</p>
+              <p className="text-sm text-slate-800 break-words">
+                {row.href ? <a href={row.href} target="_blank" rel="noopener noreferrer" className="link">{row.value}</a> : row.value}
+              </p>
             </div>
           </div>
         ))}

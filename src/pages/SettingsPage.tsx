@@ -11,7 +11,7 @@ import { Notice } from '@/components/ui';
 import { api, errorText } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { passwordProblem } from '@/lib/password';
-import { COMPANY, LEGAL_LINKS } from '@/lib/company';
+import { COMPANY, LEGAL_LINKS, SUPPORT_WHATSAPP_HREF } from '@/lib/company';
 import { relativeDay } from '@/lib/display';
 import { DEFAULT_CUSTOM_MESSAGE, LANGUAGES, whatsappTemplateMessage } from '@/lib/outreach';
 import { PLANS, type Account, type ImportSummary, type Language } from '@/types';
@@ -59,7 +59,7 @@ export default function SettingsPage() {
       <Section id="data" title="Your data"><YourData /></Section>
       <Section id="help" title="Help">
         <p>
-          Email <a className="link" href={`mailto:${COMPANY.supportEmail}`}>{COMPANY.supportEmail}</a> or call{' '}
+          <a className="link" href={SUPPORT_WHATSAPP_HREF} target="_blank" rel="noopener noreferrer">WhatsApp {COMPANY.supportWhatsApp}</a>, email <a className="link" href={`mailto:${COMPANY.supportEmail}`}>{COMPANY.supportEmail}</a> or call{' '}
           <a className="link" href={`tel:${COMPANY.supportPhone.replace(/\s/g, '')}`}>{COMPANY.supportPhone}</a>.
         </p>
         <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1">

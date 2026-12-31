@@ -9,7 +9,7 @@ import { Avatar } from '@/components/ui';
 import { api } from '@/lib/api';
 import { canPickContacts } from '@/lib/contacts';
 import { formatINR } from '@/lib/display';
-import { COMPANY, formattedAddress, LEGAL_LINKS } from '@/lib/company';
+import { COMPANY, formattedAddress, LEGAL_LINKS, SUPPORT_WHATSAPP_HREF } from '@/lib/company';
 import { TRIAL_DAYS } from '@/lib/trial';
 import { PLANS, PLANS_FOR_SALE, yearSaving, type LeadView, type SignInOptions } from '@/types';
 
@@ -280,7 +280,9 @@ export default function LandingPage() {
             <div>
               <h2 className="text-3xl sm:text-4xl font-bold tracking-tight">Questions</h2>
               <p className="mt-3 text-lg">
-                Or ask us: <a href={`tel:${COMPANY.supportPhone.replace(/\s/g, '')}`} className="link whitespace-nowrap">{COMPANY.supportPhone}</a>
+                Or ask us: <a href={SUPPORT_WHATSAPP_HREF} target="_blank" rel="noopener noreferrer" className="link whitespace-nowrap">WhatsApp {COMPANY.supportWhatsApp}</a>
+                <br />
+                Call <a href={`tel:${COMPANY.supportPhone.replace(/\s/g, '')}`} className="link whitespace-nowrap">{COMPANY.supportPhone}</a>
                 <br />
                 <a href={`mailto:${COMPANY.supportEmail}`} className="link whitespace-nowrap">{COMPANY.supportEmail}</a>
               </p>
