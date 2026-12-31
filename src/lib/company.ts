@@ -1,3 +1,5 @@
+import { whatsappHref } from './display.js';
+
 /**
  * Business details shown on the legal pages.
  *
@@ -33,12 +35,17 @@ export const COMPANY = {
   supportEmail: 'hello@nuential.com',
   /** Razorpay expects a reachable number for customer disputes. */
   supportPhone: '+91 79078 40071',
+  /** WhatsApp Business number. Messages only; calls go to supportPhone. */
+  supportWhatsApp: '+91 94007 12298',
   gstin: GSTIN,
   /** Working days within which support aims to reply. */
   supportResponseDays: 2,
   /** Days after a payment during which an unused plan can be refunded. */
   refundWindowDays: 7,
 } as const;
+
+/** Opens a chat with us, with the first message typed. */
+export const SUPPORT_WHATSAPP_HREF = whatsappHref(COMPANY.supportWhatsApp, 'Hello, I want to know more about LeadScore.')!;
 
 /** The legal pages, linked from the auth screen and the dashboard footer. */
 export const LEGAL_LINKS = [
