@@ -141,8 +141,8 @@ export interface PlanInfo {
 
 export const PLANS: PlanInfo[] = [
   { id: 'free', name: 'Free Trial', price: 0, yearPrice: null, lead_limit: 100 },
-  { id: 'starter', name: 'Shop', price: 499, yearPrice: 4999, lead_limit: 1000 },
-  { id: 'growth', name: 'Business', price: 999, yearPrice: 9999, lead_limit: 10000 },
+  { id: 'starter', name: 'Shop', price: 999, yearPrice: 9999, lead_limit: 1000 },
+  { id: 'growth', name: 'Business', price: 1999, yearPrice: 19999, lead_limit: 10000 },
   // No longer sold. Accounts that have it keep it until it ends, and an admin can still give it.
   { id: 'pro', name: 'Pro', price: 6999, yearPrice: null, lead_limit: 50000 },
 ];
