@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import BrandLogo from '@/components/BrandLogo';
 import { COMPANY, LEGAL_LINKS } from '@/lib/company';
+import { GUIDE_LINKS } from '@/lib/guides';
 import { TRIAL_DAYS } from '@/lib/trial';
 import { getPlan } from '@/types';
 
@@ -81,21 +82,6 @@ function GuideLayout({
     </div>
   );
 }
-
-export const GUIDE_LINKS = [
-  {
-    to: '/guides/whatsapp-lead-list-india',
-    label: 'WhatsApp lead list for Indian businesses',
-  },
-  {
-    to: '/guides/rank-leads-google-sheet',
-    label: 'Rank leads from a Google Sheet',
-  },
-  {
-    to: '/guides/call-list-from-excel-india',
-    label: 'Build a call list from Excel (India)',
-  },
-] as const;
 
 export function WhatsAppLeadListGuidePage() {
   return (

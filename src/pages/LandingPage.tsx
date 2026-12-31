@@ -9,6 +9,7 @@ import { Avatar } from '@/components/ui';
 import { api } from '@/lib/api';
 import { canPickContacts } from '@/lib/contacts';
 import { formatINR } from '@/lib/display';
+import { GUIDE_LINKS } from '@/lib/guides';
 import { COMPANY, formattedAddress, LEGAL_LINKS, SUPPORT_CHAT_URL } from '@/lib/company';
 import { TRIAL_DAYS } from '@/lib/trial';
 import { PLANS, PLANS_FOR_SALE, yearSaving, type LeadView, type SignInOptions } from '@/types';
@@ -316,12 +317,15 @@ export default function LandingPage() {
       </main>
 
       <footer>
-        <div className="max-w-6xl mx-auto px-5 py-8 grid gap-6 sm:grid-cols-[1fr_auto] sm:gap-12 text-base text-slate-700">
+        <div className="max-w-6xl mx-auto px-5 py-8 grid gap-6 sm:grid-cols-[1fr_auto_auto] sm:gap-12 text-base text-slate-700">
           <div>
             <BrandLogo size={28} />
             <p className="mt-3">Formerly {COMPANY.formerTradeName}.</p>
             <p>{COMPANY.legalName}, {formattedAddress()}</p>
           </div>
+          <ul className="space-y-1.5">
+            {GUIDE_LINKS.map(({ to, label }) => <li key={to}><Link to={to} className="hover:underline">{label}</Link></li>)}
+          </ul>
           <ul className="space-y-1.5">
             {LEGAL_LINKS.map(({ to, label }) => <li key={to}><Link to={to} className="hover:underline">{label}</Link></li>)}
           </ul>

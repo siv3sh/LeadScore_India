@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, type ComponentType, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider } from '@/contexts/AuthContext';
 import AppLayout from '@/components/AppLayout';
@@ -6,6 +6,7 @@ import DocumentSeo from '@/components/DocumentSeo';
 import { Spinner } from '@/components/ui';
 import { askEarly } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { isTextPage } from '@/lib/textPages';
 import LandingPage from '@/pages/LandingPage';
 import TodayPage from '@/pages/TodayPage';
 
@@ -75,6 +76,8 @@ function startOpeningPage() {
 
 function Screens() {
   const { account, loading, failed, expired, refresh } = useAuth();
+  // The same for everyone, so they never wait for the account.
+  const textPage = isTextPage(useLocation().pathname);
 
   useEffect(() => {
     // Loading from the start means someone was signed in here before.
@@ -82,8 +85,8 @@ function Screens() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the app opens
   }, []);
 
-  if (loading) return <Spinner full />;
-  if (failed && !account) {
+  if (loading && !textPage) return <Spinner full />;
+  if (failed && !account && !textPage) {
     return (
       <div className="min-h-screen grid place-content-center justify-items-center gap-4 p-6 text-center">
         <p>LeadScore could not load. Check your internet connection.</p>
@@ -140,12 +143,13 @@ function Screens() {
   );
 }
 
-export default function App() {
+/** The build passes its own router, since it has no browser. */
+export default function App({ Router = BrowserRouter }: { Router?: ComponentType<{ children: ReactNode }> }) {
   return (
     <AuthProvider>
-      <BrowserRouter>
+      <Router>
         <Screens />
-      </BrowserRouter>
+      </Router>
     </AuthProvider>
   );
 }

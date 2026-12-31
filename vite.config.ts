@@ -14,7 +14,8 @@ function pageHtml() {
   let out = '';
   return {
     name: 'page-html',
-    apply: 'build' as const,
+    apply: (config: { build?: { ssr?: boolean | string } }, { command }: { command: string }) =>
+      command === 'build' && !config.build?.ssr,
     configResolved(config: { root: string; build: { outDir: string } }) {
       out = `${config.root}/${config.build.outDir}`;
     },
