@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { CalendarCheck, ChevronDown, ClipboardPaste, Contact, FileSpreadsheet, Megaphone, QrCode, Table2 } from 'lucide-react';
+import { CalendarCheck, ChevronDown, ClipboardPaste, Contact, FileSpreadsheet, Megaphone, MessageCircle, QrCode, Table2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import BrandLogo from '@/components/BrandLogo';
 import { WhenChoices } from '@/components/Later';
@@ -9,7 +9,7 @@ import { Avatar } from '@/components/ui';
 import { api } from '@/lib/api';
 import { canPickContacts } from '@/lib/contacts';
 import { formatINR } from '@/lib/display';
-import { COMPANY, formattedAddress, LEGAL_LINKS } from '@/lib/company';
+import { COMPANY, formattedAddress, LEGAL_LINKS, SUPPORT_CHAT_URL } from '@/lib/company';
 import { TRIAL_DAYS } from '@/lib/trial';
 import { PLANS, PLANS_FOR_SALE, yearSaving, type LeadView, type SignInOptions } from '@/types';
 
@@ -284,6 +284,10 @@ export default function LandingPage() {
                 <br />
                 <a href={`mailto:${COMPANY.supportEmail}`} className="link whitespace-nowrap">{COMPANY.supportEmail}</a>
               </p>
+              <a href={SUPPORT_CHAT_URL} target="_blank" rel="noopener noreferrer" className="btn-chat mt-5">
+                <MessageCircle className="h-5 w-5" aria-hidden="true" />
+                Chat on WhatsApp
+              </a>
             </div>
             <div className="card divide-y divide-line">
               {QUESTIONS.map(({ q, a }) => (

@@ -1,3 +1,5 @@
+import { whatsappHref } from './display.js';
+
 /**
  * Business details shown on the legal pages.
  *
@@ -33,6 +35,8 @@ export const COMPANY = {
   supportEmail: 'hello@nuential.com',
   /** Razorpay expects a reachable number for customer disputes. */
   supportPhone: '+91 79078 40071',
+  /** WhatsApp only. Calls go to supportPhone. */
+  supportWhatsApp: '+91 94007 12298',
   gstin: GSTIN,
   /** Named on the legal pages as the person complaints go to. */
   grievanceOfficer: 'Sivesh PB',
@@ -41,6 +45,9 @@ export const COMPANY = {
   /** Days after a payment during which an unused plan can be refunded. */
   refundWindowDays: 7,
 } as const;
+
+/** The Nuential number is shared by several products, so the message names this one. */
+export const SUPPORT_CHAT_URL = whatsappHref(COMPANY.supportWhatsApp, "Hi, I'm interested in LeadScore")!;
 
 /** The legal pages, linked from the auth screen and the dashboard footer. */
 export const LEGAL_LINKS = [
