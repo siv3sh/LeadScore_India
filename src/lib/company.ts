@@ -34,6 +34,8 @@ export const COMPANY = {
   /** Razorpay expects a reachable number for customer disputes. */
   supportPhone: '+91 79078 40071',
   gstin: GSTIN,
+  /** Named on the legal pages as the person complaints go to. */
+  grievanceOfficer: 'Sivesh PB',
   /** Working days within which support aims to reply. */
   supportResponseDays: 2,
   /** Days after a payment during which an unused plan can be refunded. */

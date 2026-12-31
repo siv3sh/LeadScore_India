@@ -6,7 +6,7 @@ import { COMPANY, LEGAL_LINKS, formattedAddress, hasUnconfirmedDetails } from '@
 import { INVITED_TRIAL_DAYS, TRIAL_DAYS } from '@/lib/trial';
 import { getPlan, PLANS_FOR_SALE } from '@/types';
 
-const LAST_UPDATED = '30 December 2026';
+const LAST_UPDATED = '31 December 2026';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -333,7 +333,7 @@ export function PrivacyPage() {
 
       <Section title="10. Contact and changes">
         <p>
-          For any privacy question or complaint, write to {COMPANY.supportEmail}, call {COMPANY.supportPhone}, or write to{' '}
+          For any privacy question or complaint, contact {COMPANY.grievanceOfficer}, our Grievance Officer: email {COMPANY.supportEmail}, call {COMPANY.supportPhone}, or write to{' '}
           {formattedAddress()}. If we change this policy, we will change the date at the top.
         </p>
       </Section>
@@ -436,6 +436,13 @@ export function ContactPage() {
           </div>
         ))}
       </div>
+
+      <Section title="Complaints">
+        <p>
+          {COMPANY.grievanceOfficer}, the owner, is our Grievance Officer. Use the email, phone or address above and
+          say it is a complaint. You will get a reply within {COMPANY.supportResponseDays} working days.
+        </p>
+      </Section>
 
       <Section title="Operated by">
         <p>
