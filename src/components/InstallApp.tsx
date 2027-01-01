@@ -24,22 +24,34 @@ const STEPS: Record<Exclude<InstallWay, 'installed' | 'ask'>, string[]> = {
 /** Puts LeadScore on the home screen, with no app store. Shows nothing once it is there. */
 export function InstallButton({ className = 'btn-secondary' }: { className?: string }) {
   const way = useInstallWay();
-  const [steps, setSteps] = useState<string[] | null>(null);
+  const [open, setOpen] = useState(false);
   if (way === 'installed') return null;
   return (
     <>
       <button
         type="button" className={className}
-        onClick={() => (way === 'ask' ? void askToInstall() : setSteps(STEPS[way]))}
+        onClick={() => (way === 'ask' ? void askToInstall() : setOpen(true))}
       >
         <Smartphone className="h-5 w-5" aria-hidden="true" />
         Get the app
       </button>
-      {steps && (
-        <Sheet title="Add LeadScore to your phone" onClose={() => setSteps(null)}>
-          <ol className="list-decimal space-y-3 pl-6 text-lg">
-            {steps.map((step) => <li key={step}>{step}</li>)}
-          </ol>
+      {open && (
+        <Sheet title="Add LeadScore to your phone" onClose={() => setOpen(false)}>
+          {way === 'ask' ? (
+            <button type="button" className="btn-primary min-h-14 w-full text-lg" onClick={() => { setOpen(false); void askToInstall(); }}>
+              Install
+            </button>
+          ) : (
+            <>
+              {/* Chrome lets a site ask only after about 30 seconds on the page. The button above then replaces this. */}
+              {way === 'menu' && /Android.*Chrome\//.test(navigator.userAgent) && (
+                <p className="mb-4 text-lg">Wait here for up to 30 seconds and an Install button may appear. Or add it yourself now:</p>
+              )}
+              <ol className="list-decimal space-y-3 pl-6 text-lg">
+                {STEPS[way].map((step) => <li key={step}>{step}</li>)}
+              </ol>
+            </>
+          )}
         </Sheet>
       )}
     </>
