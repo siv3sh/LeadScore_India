@@ -5,7 +5,7 @@ interface ContactPicker {
   select(fields: ['name', 'tel'], options: { multiple: true }): Promise<{ name?: string[]; tel?: string[] }[]>;
 }
 
-const picker = () => (navigator as { contacts?: ContactPicker }).contacts;
+const picker = () => (typeof navigator === 'undefined' ? undefined : (navigator as { contacts?: ContactPicker }).contacts);
 
 export const canPickContacts = () => typeof picker()?.select === 'function';
 

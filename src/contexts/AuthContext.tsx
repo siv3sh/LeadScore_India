@@ -25,6 +25,8 @@ const SIGNED_IN_KEY = 'leadscore.signedIn';
 
 /** Only a hint: visitors see the home page at once instead of a loading screen. */
 function wasSignedIn(): boolean {
+  // The build writes the home page for visitors.
+  if (typeof window === 'undefined') return false;
   try {
     return localStorage.getItem(SIGNED_IN_KEY) === '1';
   } catch {

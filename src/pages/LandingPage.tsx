@@ -143,6 +143,18 @@ function CostExample() {
 
 const QUESTIONS = [
   {
+    q: 'What is LeadScore?',
+    a: 'A web app for small businesses in India. You add your enquiries from Excel, a Google Sheet or a chat. Each day it shows you who to message or call, with the WhatsApp message already written.',
+  },
+  {
+    q: 'How does it choose who comes first?',
+    a: 'People you promised to get back to come first. Then it looks at where each person came from, how recent the enquiry is and what they wrote. As you record who bought, it learns what works for your business.',
+  },
+  {
+    q: 'What does it cost?',
+    a: `Free for ${TRIAL_DAYS} days with up to ${TRIAL.lead_limit} people, and no card needed. After that, ${PLANS_FOR_SALE.map((plan) => `${plan.name} is ${formatINR(plan.price)}`).join(' and ')} for 30 days. Paying for a year costs less.`,
+  },
+  {
     q: 'Is my customer list safe?',
     a: 'No other customer can see it, and we do not sell it. The companies that host LeadScore store it for us. You can download or delete everything from Settings.',
   },

@@ -1,14 +1,17 @@
-// Writes the text of the guides and legal pages into their HTML, so search engines
-// can read them without running the app.
-import { readFile, rm, writeFile } from 'node:fs/promises';
+// Writes the text of the home page, guides and legal pages into their HTML, so search
+// engines and AI assistants can read them without running the app.
+import { copyFile, readFile, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const { render, TEXT_PAGES } = await import(`${root}dist-ssr/entry-server.js`);
 const EMPTY = '<div id="root"></div>';
 
-for (const path of TEXT_PAGES) {
-  const file = `${root}dist${path}/index.html`;
+// Every other address is served this one, which stays empty until the app has loaded.
+await copyFile(`${root}dist/index.html`, `${root}dist/app.html`);
+
+for (const path of ['/', ...TEXT_PAGES]) {
+  const file = `${root}dist${path === '/' ? '' : path}/index.html`;
   const page = await readFile(file, 'utf8');
   if (!page.includes(EMPTY)) throw new Error(`${file} has no empty root to fill`);
   const html = await render(path);
