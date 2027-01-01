@@ -24,7 +24,8 @@ export function WhenChoices({ chosen, onPick }: { chosen?: number; onPick: (days
             className={`${chosen === days ? 'btn-primary' : 'btn-secondary'} min-h-16 flex-col !gap-0 !rounded-2xl !px-2`}
           >
             {label}
-            <span className="text-base font-normal">{shortDate(date)}</span>
+            {/* Left blank in the home page the build writes, which would be out of date by tomorrow. */}
+            <span className="text-base font-normal">{typeof window === 'undefined' ? '\u00a0' : shortDate(date)}</span>
           </button>
         );
       })}

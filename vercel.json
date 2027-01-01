@@ -125,23 +125,23 @@
     },
     {
       "source": "/(people|add|results|settings|payments|history)",
-      "destination": "/index.html"
+      "destination": "/app.html"
     },
     {
       "source": "/(login|signup|reset|confirm-email|stop-emails)",
-      "destination": "/index.html"
+      "destination": "/app.html"
     },
     {
       "source": "/(terms|privacy|refunds|contact)",
-      "destination": "/index.html"
+      "destination": "/app.html"
     },
     {
       "source": "/guides/(whatsapp-lead-list-india|rank-leads-google-sheet|call-list-from-excel-india)",
-      "destination": "/index.html"
+      "destination": "/app.html"
     },
     {
       "source": "/e/:code",
-      "destination": "/index.html"
+      "destination": "/app.html"
     }
   ],
   "crons": [

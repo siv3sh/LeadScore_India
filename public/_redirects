@@ -1,3 +1,3 @@
-# Netlify and Render: routing is client-side, so every path must be served
-# index.html. Without this, loading or refreshing /admin returns a 404.
-/*    /index.html   200
+# Netlify and Render: routing is client-side, so every path without a file must be
+# served app.html. Without this, loading or refreshing /admin returns a 404.
+/*    /app.html   200
