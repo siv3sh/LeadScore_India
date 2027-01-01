@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Select } from '@/components/Select';
+import { InstallSettings } from '@/components/InstallApp';
 import { Invite } from '@/components/Invite';
 import { MetaAds } from '@/components/MetaAds';
 import Plans from '@/components/Plans';
@@ -42,6 +43,7 @@ export default function SettingsPage() {
       {error && <Notice tone="error">{error}</Notice>}
       <div className="card mt-5">
       <Section id="business" title="Your business" now={account.businessName}><Business account={account} /></Section>
+      <Section id="app" title="Get the app"><InstallSettings /></Section>
       <Section id="reminder" title="Reminders"><ReminderSettings />{account.morningMail !== null && <MorningEmail account={account} />}</Section>
       <Section id="plan" title="Plan" now={PLANS.find(({ id }) => id === account.plan)?.name}><Plans /></Section>
       <Section id="invite" title="Invite another business"><Invite /></Section>

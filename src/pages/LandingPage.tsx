@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { CalendarCheck, ChevronDown, ClipboardPaste, Contact, FileSpreadsheet, Megaphone, MessageCircle, QrCode, Table2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import BrandLogo from '@/components/BrandLogo';
+import { InstallButton } from '@/components/InstallApp';
 import { WhenChoices } from '@/components/Later';
 import { OutcomeCard, PersonCard } from '@/components/PersonCard';
 import { Morning } from '@/components/Shop';
@@ -208,6 +209,7 @@ export default function LandingPage() {
             <div className="px-2 lg:hidden">
               <StartFree />
               <p className="mt-3 text-slate-700">{TRIAL.lead_limit} people, no card needed.</p>
+              <InstallButton className="btn-secondary mt-4" />
             </div>
           </div>
         </section>
