@@ -42,4 +42,7 @@ export async function turnOffReminder(): Promise<void> {
 }
 
 /** iPhones only allow notifications for apps added to the home screen. */
-export const isIPhone = () => /iPhone|iPad/.test(navigator.userAgent);
+export const isIPhone = () =>
+  /iPhone|iPad/.test(navigator.userAgent) ||
+  // iPads call themselves Macs, but no Mac has a touch screen.
+  (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);

@@ -1,6 +1,7 @@
 {
   "name": "LeadScore",
   "short_name": "LeadScore",
+  "id": "/",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#F2F5FA",
@@ -15,6 +16,12 @@
       "src": "/icon-512.png",
       "sizes": "512x512",
       "type": "image/png"
+    },
+    {
+      "src": "/icon-full.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }
