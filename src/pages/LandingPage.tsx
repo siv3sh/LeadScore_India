@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { CalendarCheck, ChevronDown, ClipboardPaste, Contact, FileSpreadsheet, Megaphone, MessageCircle, QrCode, Table2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import demoPoster from '@/assets/leadscore-demo-malayalam.jpg';
+import demoVideo from '@/assets/leadscore-demo-malayalam.mp4';
 import BrandLogo from '@/components/BrandLogo';
 import { InstallButton } from '@/components/InstallApp';
 import { WhenChoices } from '@/components/Later';
@@ -240,6 +242,18 @@ export default function LandingPage() {
 
         <section className="bg-page">
           <div className="max-w-6xl mx-auto px-5 py-14 lg:py-24 grid gap-14 lg:gap-24">
+            <div className="grid items-center gap-6 lg:grid-cols-2 lg:gap-16">
+              <div>
+                <h2 className="text-3xl sm:text-5xl font-bold tracking-tight text-balance">See it work in 44 seconds</h2>
+                <p className="mt-3 max-w-[38ch] text-lg sm:text-xl">Add people, message them and pick the next day. In Malayalam, with a made-up shop.</p>
+              </div>
+              {/* Nothing but the picture is downloaded until someone presses play. */}
+              <video
+                controls playsInline preload="none" poster={demoPoster} src={demoVideo} width={720} height={1280}
+                aria-label="LeadScore demo in Malayalam, 44 seconds, with Malayalam captions"
+                className="mx-auto h-auto w-full max-w-[18rem] rounded-3xl bg-ink"
+              />
+            </div>
             <div className="grid items-center gap-6 lg:grid-cols-2 lg:gap-16">
               <div>
                 <h2 className="text-3xl sm:text-5xl font-bold tracking-tight text-balance hang-quote">“Call me after two months”</h2>
