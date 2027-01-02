@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { CalendarCheck, ChevronDown, ClipboardPaste, Contact, FileSpreadsheet, Megaphone, MessageCircle, QrCode, Table2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import demoPoster from '@/assets/leadscore-demo-malayalam.jpg';
-import demoVideo from '@/assets/leadscore-demo-malayalam.mp4';
+import englishPoster from '@/assets/leadscore-demo-english.jpg';
+import englishVideo from '@/assets/leadscore-demo-english.mp4';
+import malayalamPoster from '@/assets/leadscore-demo-malayalam.jpg';
+import malayalamVideo from '@/assets/leadscore-demo-malayalam.mp4';
 import BrandLogo from '@/components/BrandLogo';
 import { InstallButton } from '@/components/InstallApp';
 import { WhenChoices } from '@/components/Later';
@@ -77,6 +79,39 @@ function TryIt({ onDone }: { onDone: (done: number) => void }) {
           />
         )}
       </div>
+    </div>
+  );
+}
+
+const VIDEOS = [
+  { lang: 'ml', label: 'മലയാളം', name: 'Malayalam', src: malayalamVideo, poster: malayalamPoster },
+  { lang: 'en', label: 'English', name: 'English', src: englishVideo, poster: englishPoster },
+];
+
+function DemoVideo() {
+  const [video, setVideo] = useState(VIDEOS[0]);
+  return (
+    <div className="grid items-center gap-6 lg:grid-cols-2 lg:gap-16">
+      <div>
+        <h2 className="text-3xl sm:text-5xl font-bold tracking-tight text-balance">See it work in under a minute</h2>
+        <p className="mt-3 max-w-[38ch] text-lg sm:text-xl">Add people, message them and pick the next day. The shop is made up.</p>
+        <div role="group" aria-label="Video language" className="mt-5 flex gap-3">
+          {VIDEOS.map((choice) => (
+            <button
+              key={choice.lang} type="button" lang={choice.lang} aria-pressed={choice === video} onClick={() => setVideo(choice)}
+              className={choice === video ? 'btn-primary' : 'btn-secondary'}
+            >
+              {choice.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      {/* Nothing but the picture is downloaded until someone presses play. */}
+      <video
+        key={video.lang} controls playsInline preload="none" poster={video.poster} src={video.src} width={720} height={1280}
+        aria-label={`LeadScore demo in ${video.name}, with captions`}
+        className="mx-auto h-auto w-full max-w-[18rem] rounded-3xl bg-ink"
+      />
     </div>
   );
 }
@@ -242,18 +277,7 @@ export default function LandingPage() {
 
         <section className="bg-page">
           <div className="max-w-6xl mx-auto px-5 py-14 lg:py-24 grid gap-14 lg:gap-24">
-            <div className="grid items-center gap-6 lg:grid-cols-2 lg:gap-16">
-              <div>
-                <h2 className="text-3xl sm:text-5xl font-bold tracking-tight text-balance">See it work in 44 seconds</h2>
-                <p className="mt-3 max-w-[38ch] text-lg sm:text-xl">Add people, message them and pick the next day. In Malayalam, with a made-up shop.</p>
-              </div>
-              {/* Nothing but the picture is downloaded until someone presses play. */}
-              <video
-                controls playsInline preload="none" poster={demoPoster} src={demoVideo} width={720} height={1280}
-                aria-label="LeadScore demo in Malayalam, 44 seconds, with Malayalam captions"
-                className="mx-auto h-auto w-full max-w-[18rem] rounded-3xl bg-ink"
-              />
-            </div>
+            <DemoVideo />
             <div className="grid items-center gap-6 lg:grid-cols-2 lg:gap-16">
               <div>
                 <h2 className="text-3xl sm:text-5xl font-bold tracking-tight text-balance hang-quote">“Call me after two months”</h2>
